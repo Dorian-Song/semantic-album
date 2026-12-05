@@ -12,6 +12,10 @@ export interface Env {
   apiPort: number;
   /** Required as X-API-Key on every /api request except the health check; null turns the check off. */
   apiKey: string | null;
+  /** Second key with the viewer role (browse and search only); null means only the owner key exists. */
+  viewerKey: string | null;
+  /** A read-only copy behind the load balancer: no background work, and only GET/HEAD requests. */
+  replica: boolean;
   dataDir: string;
   n8nBaseUrl: string | null;
   /** Local Baserow holding a text-only copy of the library; null when BASEROW_URL or BASEROW_TOKEN is unset. */
@@ -66,6 +70,8 @@ export function loadEnv(): Env {
     apiHost: process.env.API_HOST?.trim() || '127.0.0.1',
     apiPort: int('API_PORT', 3200),
     apiKey: process.env.ALBUM_API_KEY?.trim() || null,
+    viewerKey: process.env.ALBUM_VIEWER_KEY?.trim() || null,
+    replica: process.env.ALBUM_REPLICA === 'true',
     dataDir: path.resolve(PROJECT_ROOT, process.env.DATA_DIR?.trim() || './data'),
     n8nBaseUrl: optionalUrl('N8N_BASE_URL'),
     baserow: baserowConfig(),

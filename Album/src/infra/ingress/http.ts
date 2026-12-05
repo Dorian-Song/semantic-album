@@ -11,7 +11,7 @@ import type { IdempotencyRepository } from '../../data-access/repositories/idemp
 import { AppError } from '../../shared/errors.js';
 import type { Observability } from '../observability/observability.js';
 import type { SettingsService } from '../settings/settings.js';
-import { registerApiKey } from './auth.js';
+import { registerApiKey, registerAuditLog, type ApiKeys } from './auth.js';
 import { registerIdempotency } from './idempotency.js';
 import { registerAlbumRoutes } from './routes/albums.js';
 import { registerBaserowRoutes } from './routes/baserow.js';
@@ -37,7 +37,8 @@ export interface IngressTargets {
   mirror: Mirror;
   idempotency: IdempotencyRepository;
   maxUploadBytes: number;
-  apiKey: string | null;
+  keys: ApiKeys;
+  replica: boolean;
 }
 
 export function createHttpServer(logger: LoggerOption): FastifyInstance {
@@ -47,11 +48,29 @@ export function createHttpServer(logger: LoggerOption): FastifyInstance {
 }
 
 /**
+ * Names the answering instance in an `X-Album-Instance` header (to check load balancing), and makes a replica
+ * refuse anything but reads: it shares the database file, and writes belong to the primary.
+ */
+function registerInstance(app: FastifyInstance, replica: boolean): void {
+  const name = replica ? 'replica' : 'primary';
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('X-Album-Instance', name);
+  });
+  if (!replica) return;
+  app.addHook('onRequest', async (req, reply) => {
+    if (req.method === 'GET' || req.method === 'HEAD') return;
+    return reply.code(405).send({ error: { code: 'read_only_replica', message: 'This instance only serves reads; send changes to the primary' } });
+  });
+}
+
+/**
  * The only entry point for requests: checks their form, hands them to the right module, and turns results and
  * errors into one reply format without exposing internal details.
  */
 export async function registerRoutes(app: FastifyInstance, t: IngressTargets): Promise<void> {
-  registerApiKey(app, t.apiKey);
+  registerInstance(app, t.replica);
+  registerApiKey(app, t.keys);
+  registerAuditLog(app);
   await app.register(multipart, { limits: { files: 1, fields: 0, fileSize: t.maxUploadBytes + 1 } });
   registerIdempotency(app, t.idempotency);
 
