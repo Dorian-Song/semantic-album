@@ -25,6 +25,8 @@ A local-first photo library that understands what is in your photos. It keeps yo
 Browser (React + TypeScript)
    │  REST/JSON and multipart uploads
    ▼
+HTTPS gateway (Caddy): writes and searches → primary; other reads → primary + read-only replica
+   ▼
 Local API (Node + Fastify) ── SQLite (albums, photos, descriptions, tasks, search index)
    │                       └─ app-owned originals, display copies, thumbnails
    ├── vLLM on the local GPU: Qwen3-VL-Embedding-2B (2048-dim vectors)
@@ -32,8 +34,10 @@ Local API (Node + Fastify) ── SQLite (albums, photos, descriptions, tasks, s
    ├── n8n workflow in Docker: tidy text, write/read a Data Table  ← text only
    └── Baserow in Docker: text copy of albums, photos and tags    ← text only
             ├── Baserow app: albums, photos, photo submissions
-            └── Operaton in Docker: photo-review process; a worker runs its
-                AI privacy check (DeepSeek, text only) and publishes to Album
+            ├── Operaton in Docker: photo-review process; a worker runs its
+            │   AI privacy check (DeepSeek, text only) and publishes to Album
+            └── Service incidents, written by an n8n health check every 5 minutes
+                (DeepSeek explains a failed check, from health signals only)
 ```
 
 The SQLite database and the photo files are the source of truth. n8n and Baserow are optional, self-hosted, and only ever receive text; if they are down, the app keeps working and catches up later. Without the GPU model, Meaning and Both searches fall back to Words.
@@ -74,7 +78,13 @@ Set `VLLM_ENABLED=false` in `Album/.env` to run without it.
 
 **Photo review (optional).** Contributors submit photos for a shared album in the Baserow app; an Operaton process checks each one with an AI privacy review and publishes low-risk photos automatically, while the rest wait for an album admin in Operaton's Tasklist. See [operaton/README.md](operaton/README.md) and the app section of [baserow/README.md](baserow/README.md).
 
-**API.** Every `/api` request except `/api/health` needs the `X-API-Key` header when `ALBUM_API_KEY` is set; the web app's dev proxy adds it. A Postman collection is in [Album/api](Album/api/README.md).
+**API.** Every `/api` request except `/api/health` needs the `X-API-Key` header when `ALBUM_API_KEY` is set; the web app's dev proxy adds it. The key decides the role: `ALBUM_API_KEY` is the owner (everything), the optional `ALBUM_VIEWER_KEY` may only browse and search. Requests that may change something are written to the log as audit lines. A Postman collection is in [Album/api](Album/api/README.md); `Album/scripts/smoke.sh` checks authentication and roles.
+
+**Gateway and replica.** When Docker is running, `start.sh` also starts a read-only second API instance and the HTTPS gateway on <https://localhost:3443>, and the web app talks to the API through it. See [gateway/README.md](gateway/README.md).
+
+**Health check (optional).** `node n8n/deploy-health.mjs` deploys an n8n workflow that checks both API instances every 5 minutes and records incidents in Baserow, with a DeepSeek summary and next steps; it marks them resolved when the check passes again.
+
+**CI.** GitHub Actions installs, typechecks and builds on every push, then starts a primary and a replica and runs the smoke test.
 
 ## Repository layout
 
@@ -83,6 +93,7 @@ Set `VLLM_ENABLED=false` in `Album/.env` to run without it.
 | `Album/src/` | Backend: ingress, application modules, infrastructure capabilities, data access, SQLite migrations |
 | `Album/app/` | Web app; `public/legacy/folder-browser` holds a hand-written plain HTML/CSS/JS folder browser, kept for comparison with the React one |
 | `Album/api/` | Postman collection and environment |
+| `gateway/` | Caddy: HTTPS and load balancing in front of the API |
 | `n8n/`, `baserow/`, `operaton/` | Self-hosted low-code and workflow services (Docker), the Baserow app builder script, and the review workflow with its worker |
 | `docs/` | Architecture, design notes and the decision log |
 | `design/` | UI concept images |
