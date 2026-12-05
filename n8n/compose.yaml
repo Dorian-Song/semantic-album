@@ -7,9 +7,15 @@ services:
     image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-2.40.7}
     container_name: album-n8n
     restart: unless-stopped
-    ports:
-      - "${N8N_BIND:-127.0.0.1}:5678:5678"
+    # Host networking so workflows can reach the Album backend on 127.0.0.1 (the health check probes it).
+    # N8N_LISTEN_ADDRESS keeps the editor on 127.0.0.1 only, as the old port mapping did.
+    network_mode: host
     env_file: .env
+    environment:
+      N8N_LISTEN_ADDRESS: ${N8N_BIND:-127.0.0.1}
+      # localhost resolves to ::1 first, but Baserow and Album listen on IPv4 only; Baserow also needs the
+      # hostname "localhost" (it serves sites by host name), so 127.0.0.1 is not a substitute.
+      NODE_OPTIONS: --dns-result-order=ipv4first
     volumes:
       - n8n_data:/home/node/.n8n
 

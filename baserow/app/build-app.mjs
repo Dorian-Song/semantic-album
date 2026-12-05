@@ -40,12 +40,30 @@ for (const w of workspaces) {
   if (found) [database, workspaceId] = [found, w.id];
 }
 if (!database) throw new Error(`Database "${DATABASE}" not found`);
-const tables = Object.fromEntries((await call('GET', `/database/tables/database/${database.id}/`)).map((t) => [t.name, t.id]));
+let tables = Object.fromEntries((await call('GET', `/database/tables/database/${database.id}/`)).map((t) => [t.name, t.id]));
+
+// --- Incidents table (written by the n8n "Album health check" workflow) ----------------------------------------
+if (!tables.Incidents) {
+  const t = await call('POST', `/database/tables/database/${database.id}/`, { name: 'Incidents', data: [['Title']], first_row_header: true });
+  const select = (...names) => ({ select_options: names.map(([value, color]) => ({ value, color })) });
+  const add = (name, type, extra = {}) => call('POST', `/database/fields/table/${t.id}/`, { name, type, ...extra });
+  await add('Status', 'single_select', select(['Open', 'red'], ['Resolved', 'green']));
+  await add('Severity', 'single_select', select(['critical', 'dark-red'], ['warning', 'yellow']));
+  await add('Summary', 'long_text');
+  await add('Suggested action', 'long_text');
+  await add('Signals', 'long_text');
+  await add('Opened', 'date', { date_include_time: true, date_format: 'ISO', date_time_format: '24' });
+  await add('Resolved', 'date', { date_include_time: true, date_format: 'ISO', date_time_format: '24' });
+  await add('Signature', 'text');
+  await add('AI model', 'text');
+  console.log(`created table Incidents (${t.id}); set BASEROW_TABLE_INCIDENTS=${t.id} in Album/.env`);
+  tables = { ...tables, Incidents: t.id };
+}
 const fields = {};
 for (const [name, id] of Object.entries(tables)) {
   fields[name] = Object.fromEntries((await call('GET', `/database/fields/table/${id}/`)).map((f) => [f.name, f.id]));
 }
-const A = fields.Albums, P = fields.Photos, S = fields.Submissions;
+const A = fields.Albums, P = fields.Photos, S = fields.Submissions, I = fields.Incidents;
 const rec = (fieldId, path = '') => `get('current_record.field_${fieldId}${path}')`;
 
 // --- Application, integration, pages ---------------------------------------------------------------------------
@@ -58,9 +76,10 @@ const page = (name, path, path_params = []) => call('POST', `/builder/${app.id}/
 const home = await page('Albums', '/');
 const albumPage = await page('Album', '/album/:album_id', [{ name: 'album_id', type: 'numeric' }]);
 const submitPage = await page('Submit a photo', '/submit');
+const incidentsPage = await page('Service incidents', '/incidents');
 // The default page created with a new application is not used.
 for (const p of (await call('GET', `/applications/${app.id}/`)).pages) {
-  if (!p.shared && ![home.id, albumPage.id, submitPage.id].includes(p.id)) await call('DELETE', `/builder/page/${p.id}/`);
+  if (!p.shared && ![home.id, albumPage.id, submitPage.id, incidentsPage.id].includes(p.id)) await call('DELETE', `/builder/page/${p.id}/`);
 }
 
 /** Formulas in a data source (row id, filters) are only accepted once it exists, so they go in an update. */
@@ -99,6 +118,7 @@ const nav = (pageId, toPage, label, params = []) =>
 async function header(pageId, title, subtitle) {
   await nav(pageId, home, 'Albums');
   await nav(pageId, submitPage, 'Submit a photo');
+  await nav(pageId, incidentsPage, 'Service incidents');
   await element(pageId, 'heading', { value: `'${title}'`, level: 1 });
   if (subtitle) await element(pageId, 'text', { value: `'${subtitle}'` });
 }
@@ -218,6 +238,21 @@ async function header(pageId, title, subtitle) {
     service: { integration_id: local.id, table_id: tables.Submissions, row_id: "get('current_record.id')" },
   });
   await action(submitPage.id, 'refresh_data_source', { element_id: list.id, event: `${button('Delete')}_click`, data_source_id: submissions.id });
+}
+
+// --- Service incidents -----------------------------------------------------------------------------------------
+{
+  const incidents = await dataSource(incidentsPage.id, 'Incidents', 'local_baserow_list_rows', tables.Incidents, { sortings: [{ field: I.Opened, order_by: 'DESC' }] });
+  await header(incidentsPage.id, 'Service incidents', 'Recorded by the n8n health check every 5 minutes. DeepSeek writes the summary and next steps; severity comes from fixed rules.');
+  await collection(incidentsPage.id, 'table', { data_source_id: incidents.id, items_per_page: 20 }, [
+    { name: 'Opened', type: 'text', value: rec(I.Opened) },
+    { name: 'Status', type: 'text', value: rec(I.Status, '.value') },
+    { name: 'Severity', type: 'text', value: rec(I.Severity, '.value') },
+    { name: 'Incident', type: 'text', value: rec(I.Title) },
+    { name: 'What users notice', type: 'text', value: rec(I.Summary) },
+    { name: 'Suggested action', type: 'text', value: rec(I['Suggested action']) },
+    { name: 'Resolved', type: 'text', value: rec(I.Resolved) },
+  ]);
 }
 
 console.log(`Built "${APP_NAME}" (application ${app.id}). Preview: ${BASE.replace(/\/api$/, '')}/builder/preview/${app.id}/`);
