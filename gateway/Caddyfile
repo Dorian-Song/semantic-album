@@ -1,0 +1,56 @@
+# Album API gateway: HTTPS in front of the Album backend, with load balancing over two instances.
+#
+#   primary  127.0.0.1:3200  all requests; owns writes, queues and the search index
+#   replica  127.0.0.1:3201  reads only (ALBUM_REPLICA=true); shares the library on disk
+#
+# Writes and searches go to the primary (the in-memory vector index lives there). Other reads (albums,
+# photo pages, thumbnails, originals) are shared round-robin; an instance that fails its health check
+# is taken out of rotation until it recovers.
+{
+	admin off
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+localhost:3443, 127.0.0.1:3443 {
+	bind 127.0.0.1
+	tls internal
+
+	log {
+		output stdout
+		format json
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	@primaryOnly {
+		not method GET HEAD
+	}
+	@search path /api/search /api/search/*
+
+	handle @primaryOnly {
+		reverse_proxy 127.0.0.1:3200
+	}
+	handle @search {
+		reverse_proxy 127.0.0.1:3200
+	}
+	handle /api/* {
+		reverse_proxy 127.0.0.1:3200 127.0.0.1:3201 {
+			lb_policy round_robin
+			lb_retries 1
+			health_uri /api/health
+			health_interval 10s
+			health_timeout 3s
+			fail_duration 30s
+		}
+	}
+	handle {
+		respond "Album API gateway" 404
+	}
+}

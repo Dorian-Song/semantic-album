@@ -11,3 +11,6 @@ for pidf in .run/*.pid; do
   fi
   rm -f "$pidf"
 done
+if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx album-gateway; then
+  docker compose -f ../gateway/compose.yaml down >/dev/null && echo "[gateway] stopped"
+fi

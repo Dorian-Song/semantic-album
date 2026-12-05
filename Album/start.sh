@@ -35,6 +35,15 @@ if [ "${VLLM_ENABLED:-false}" = true ]; then
 fi
 
 start_proc api "pnpm dev:api"
+
+# Gateway (../gateway): HTTPS + load balancing over the primary and a read-only replica. Needs Docker.
+if docker info >/dev/null 2>&1; then
+  start_proc api-replica "API_PORT=${REPLICA_PORT:-3201} ALBUM_REPLICA=true pnpm dev:api"
+  docker compose -f ../gateway/compose.yaml up -d >/dev/null && echo "[gateway] https://localhost:3443"
+  export API_UPSTREAM=https://localhost:3443
+else
+  echo "[gateway] Docker is not running; the web app talks to the API directly (no HTTPS, no replica)"
+fi
 start_proc web "pnpm dev:web"
 
 echo
