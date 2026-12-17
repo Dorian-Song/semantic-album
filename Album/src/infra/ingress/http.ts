@@ -4,23 +4,22 @@ import type { Export } from '../../application/export/export.js';
 import type { Import } from '../../application/import/import.js';
 import type { Library } from '../../application/library/library.js';
 import type { Lifecycle } from '../../application/lifecycle/lifecycle.js';
-import type { Mirror } from '../../application/mirror/mirror.js';
 import type { Processing } from '../../application/processing/processing.js';
 import type { Query } from '../../application/query/query.js';
 import type { IdempotencyRepository } from '../../data-access/repositories/idempotency.js';
 import { AppError } from '../../shared/errors.js';
 import type { Observability } from '../observability/observability.js';
 import type { SettingsService } from '../settings/settings.js';
-import { registerApiKey, registerAuditLog, type ApiKeys } from './auth.js';
 import { registerIdempotency } from './idempotency.js';
+import { registerOriginCheck } from './origin.js';
 import { registerAlbumRoutes } from './routes/albums.js';
-import { registerBaserowRoutes } from './routes/baserow.js';
 import { registerExportRoutes } from './routes/exports.js';
 import { registerImportRoutes } from './routes/imports.js';
 import { registerPhotoRoutes } from './routes/photos.js';
 import { registerProcessingRoutes } from './routes/processing.js';
 import { registerSearchRoutes } from './routes/search.js';
 import { registerSettingsRoutes } from './routes/settings.js';
+import { registerWebApp } from './web.js';
 
 export type LoggerOption = NonNullable<FastifyServerOptions['logger']>;
 
@@ -34,11 +33,9 @@ export interface IngressTargets {
   lifecycle: Lifecycle;
   settings: SettingsService;
   observability: Observability;
-  mirror: Mirror;
   idempotency: IdempotencyRepository;
   maxUploadBytes: number;
-  keys: ApiKeys;
-  replica: boolean;
+  webDir: string;
 }
 
 export function createHttpServer(logger: LoggerOption): FastifyInstance {
@@ -48,29 +45,11 @@ export function createHttpServer(logger: LoggerOption): FastifyInstance {
 }
 
 /**
- * Names the answering instance in an `X-Album-Instance` header (to check load balancing), and makes a replica
- * refuse anything but reads: it shares the database file, and writes belong to the primary.
- */
-function registerInstance(app: FastifyInstance, replica: boolean): void {
-  const name = replica ? 'replica' : 'primary';
-  app.addHook('onSend', async (_req, reply) => {
-    reply.header('X-Album-Instance', name);
-  });
-  if (!replica) return;
-  app.addHook('onRequest', async (req, reply) => {
-    if (req.method === 'GET' || req.method === 'HEAD') return;
-    return reply.code(405).send({ error: { code: 'read_only_replica', message: 'This instance only serves reads; send changes to the primary' } });
-  });
-}
-
-/**
  * The only entry point for requests: checks their form, hands them to the right module, and turns results and
  * errors into one reply format without exposing internal details.
  */
 export async function registerRoutes(app: FastifyInstance, t: IngressTargets): Promise<void> {
-  registerInstance(app, t.replica);
-  registerApiKey(app, t.keys);
-  registerAuditLog(app);
+  registerOriginCheck(app);
   await app.register(multipart, { limits: { files: 1, fields: 0, fileSize: t.maxUploadBytes + 1 } });
   registerIdempotency(app, t.idempotency);
 
@@ -95,5 +74,5 @@ export async function registerRoutes(app: FastifyInstance, t: IngressTargets): P
   registerSettingsRoutes(app, t);
   registerSearchRoutes(app, t);
   registerExportRoutes(app, t);
-  registerBaserowRoutes(app, t);
+  await registerWebApp(app, t.webDir);
 }

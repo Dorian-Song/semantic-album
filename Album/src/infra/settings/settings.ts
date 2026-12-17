@@ -8,12 +8,11 @@ export type { SearchMode };
 /** Full settings, including secrets. Server-side only. */
 export interface Settings {
   captionsEnabled: boolean;
-  deepseek: { baseUrl: string; model: string; apiKey: string | null };
-  openai: { baseUrl: string; model: string | null; apiKey: string | null; fallbackEnabled: boolean };
+  deepseek: { model: string; apiKey: string | null };
+  openai: { model: string | null; apiKey: string | null; fallbackEnabled: boolean };
   n8n: { webhookUrl: string | null; secret: string | null };
   defaultSearchMode: SearchMode;
   captionConcurrency: number;
-  enrichmentConcurrency: number;
 }
 
 export interface SecretState {
@@ -23,8 +22,8 @@ export interface SecretState {
 
 /** What the browser sees: secrets are replaced by "is one saved" plus its last four characters. */
 export interface PublicSettings extends Omit<Settings, 'deepseek' | 'openai' | 'n8n'> {
-  deepseek: { baseUrl: string; model: string; apiKey: SecretState };
-  openai: { baseUrl: string; model: string | null; apiKey: SecretState; fallbackEnabled: boolean };
+  deepseek: { model: string; apiKey: SecretState };
+  openai: { model: string | null; apiKey: SecretState; fallbackEnabled: boolean };
   n8n: { webhookUrl: string | null; secret: SecretState };
 }
 
@@ -33,12 +32,11 @@ type SecretUpdate = string | null | undefined;
 
 export interface SettingsUpdate {
   captionsEnabled?: boolean;
-  deepseek?: { baseUrl?: string; model?: string; apiKey?: SecretUpdate };
-  openai?: { baseUrl?: string; model?: string | null; apiKey?: SecretUpdate; fallbackEnabled?: boolean };
+  deepseek?: { model?: string; apiKey?: SecretUpdate };
+  openai?: { model?: string | null; apiKey?: SecretUpdate; fallbackEnabled?: boolean };
   n8n?: { webhookUrl?: string | null; secret?: SecretUpdate };
   defaultSearchMode?: SearchMode;
   captionConcurrency?: number;
-  enrichmentConcurrency?: number;
 }
 
 function secretState(value: string | null): SecretState {
@@ -78,6 +76,12 @@ export class SettingsService {
     };
   }
 
+  /** Where to reach the n8n workflow; null when it is not connected, which is the default. */
+  n8nTarget(): { webhookUrl: string; secret: string } | null {
+    const { webhookUrl, secret } = this.get().n8n;
+    return webhookUrl && secret ? { webhookUrl, secret } : null;
+  }
+
   getPublic(): PublicSettings {
     const s = this.get();
     return {
@@ -92,15 +96,12 @@ export class SettingsService {
   update(u: SettingsUpdate): PublicSettings {
     const values: Partial<Record<SettingsColumn, string | number | null>> = {};
     if (u.captionsEnabled !== undefined) values.captions_enabled = u.captionsEnabled ? 1 : 0;
-    if (u.deepseek?.baseUrl !== undefined) values.deepseek_base_url = httpUrl(u.deepseek.baseUrl, 'DeepSeek base URL');
     if (u.deepseek?.model !== undefined) values.deepseek_model = u.deepseek.model.trim() || 'deepseek-flash';
-    if (u.openai?.baseUrl !== undefined) values.openai_base_url = httpUrl(u.openai.baseUrl, 'OpenAI base URL');
     if (u.openai?.model !== undefined) values.openai_model = u.openai.model?.trim() || null;
     if (u.openai?.fallbackEnabled !== undefined) values.openai_fallback_enabled = u.openai.fallbackEnabled ? 1 : 0;
     if (u.n8n?.webhookUrl !== undefined) values.n8n_webhook_url = u.n8n.webhookUrl?.trim() ? httpUrl(u.n8n.webhookUrl, 'n8n webhook URL') : null;
     if (u.defaultSearchMode !== undefined) values.default_search_mode = u.defaultSearchMode;
     if (u.captionConcurrency !== undefined) values.caption_concurrency = u.captionConcurrency;
-    if (u.enrichmentConcurrency !== undefined) values.enrichment_concurrency = u.enrichmentConcurrency;
 
     this.repo.update(values, nowIso());
     if (u.deepseek?.apiKey !== undefined) this.secrets.set('DEEPSEEK_API_KEY', cleanSecret(u.deepseek.apiKey));

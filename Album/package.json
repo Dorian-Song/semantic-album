@@ -1,13 +1,15 @@
 {
-  "name": "album",
-  "version": "0.0.0",
+  "name": "semantic-album",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Album — a local-first AI photo library",
+  "description": "Semantic Album — a local-first AI photo library",
   "scripts": {
-    "dev:api": "pnpm --filter @album/src dev",
-    "dev:web": "pnpm --filter @album/app dev",
-    "typecheck": "pnpm -r typecheck"
+    "start": "node scripts/start.mjs",
+    "dev": "node scripts/start.mjs --dev",
+    "build": "pnpm --filter @album/app build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "node scripts/test.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

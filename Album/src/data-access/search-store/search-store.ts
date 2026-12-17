@@ -1,15 +1,9 @@
 import type { Db } from '../../database/connection.js';
+import type { ModelIdentity } from '../../shared/embedding-model.js';
 import { nowIso } from '../../shared/ids.js';
-import { ServiceUnavailableError } from '../egress/errors.js';
+import { ServiceUnavailableError } from '../../shared/service-errors.js';
 import { TextIndex, type LexicalResult } from './text-index.js';
 import { VectorIndex } from './vector-index.js';
-
-/** Which embedding model produced a vector. */
-export interface ModelIdentity {
-  modelId: string;
-  revision: string;
-  dimension: number;
-}
 
 /**
  * What search needs: the full-text index and two vector sets per photo (image, description text). Refuses

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ReadStream } from 'node:fs';
-import { ServiceUnavailableError } from '../../data-access/egress/errors.js';
+import { ServiceUnavailableError } from '../../shared/service-errors.js';
 import type { FileStore } from '../../data-access/file-store/file-store.js';
 import type { AlbumRef } from '../../data-access/repositories/albums.js';
 import type { Repositories } from '../../data-access/repositories/index.js';
@@ -8,16 +8,15 @@ import type { PhotoSummary } from '../../data-access/repositories/photo-reads.js
 import type { SearchMode } from '../../data-access/repositories/settings.js';
 import { queryTerms } from '../../data-access/search-store/text-index.js';
 import type { SearchStore } from '../../data-access/search-store/search-store.js';
-import type { Embedder } from '../../infra/embedding/embedding.js';
+import { EMBED_LONG_EDGE, type Embedder } from '../../infra/embedding/embedding.js';
 import { BROWSER_NATIVE, sniffImage, SNIFF_BYTES, type ImageFormat } from '../../infra/imaging/format.js';
 import { SHARP_NATIVE, UndecodableImageError, type Imaging } from '../../infra/imaging/imaging.js';
-import { EMBED_LONG_EDGE } from '../processing/steps.js';
 import type { SettingsService } from '../../infra/settings/settings.js';
 import { AppError, notFound } from '../../shared/errors.js';
 
 export type { PhotoSummary };
 
-export interface PhotoDetail extends PhotoSummary {
+export interface PhotoDetail extends Omit<PhotoSummary, 'caption'> {
   format: string;
   mime: string;
   byteSize: number;
@@ -32,8 +31,8 @@ export interface PhotoDetail extends PhotoSummary {
     /** Who wrote the AI draft. */
     provider: string | null;
     model: string | null;
-    /** Returned by the n8n workflow, if it has run. */
-    enrichment: { categories: string[]; keywords: string[]; rowId: number; storedAt: string } | null;
+    /** Assigned by the n8n workflow from the rules in Baserow; empty when it has not run. */
+    categories: string[];
     objects: string[];
     text: string | null;
     kind: string | null;
@@ -68,6 +67,8 @@ export interface SearchRequest {
   camera?: string | undefined;
   /** Image kind from the AI description: photo, screenshot, document, illustration, other. */
   kind?: string | undefined;
+  /** One of the categories from the rules table. */
+  category?: string | undefined;
   offset?: number | undefined;
   limit?: number | undefined;
 }
@@ -168,9 +169,9 @@ export class Query {
   }
 
   /** `recent` = most recently added first (Home); `date` = gallery order (All Photos). */
-  allPhotos(offset: number, limit: number, order: 'date' | 'recent', kind?: string): Page<PhotoSummary> {
+  allPhotos(offset: number, limit: number, order: 'date' | 'recent', category: string | null = null): Page<PhotoSummary> {
     const reads = this.repos.photoReads;
-    return { items: reads.allPage(offset, limit, order, kind ?? null), total: reads.allCount(), offset, limit };
+    return { items: reads.allPage(offset, limit, order, category), total: reads.allCount(category), offset, limit };
   }
 
   albumsOf(assetId: string): AlbumRef[] {
@@ -201,7 +202,7 @@ export class Query {
             tags: JSON.parse(row.tags ?? '[]') as string[],
             provider: row.provider,
             model: row.model,
-            enrichment: row.enrichment ? JSON.parse(row.enrichment) : null,
+            categories: row.enrichment ? ((JSON.parse(row.enrichment) as { categories?: string[] }).categories ?? []) : [],
             objects: JSON.parse(row.objects ?? '[]') as string[],
             text: row.aiText,
             kind: row.kind,
@@ -379,7 +380,7 @@ export class Query {
   /** The photos a search may return, from the album scope and the date, camera and type filters; null means all. */
   private scope(req: ImageSearchScope): { albums: string[] | null; scoped: { ids: string[]; excluded: number } | null } {
     const albums = req.albumIds?.length ? req.albumIds : null;
-    const filtered = !!(albums || req.takenFrom || req.takenTo || req.camera || req.kind);
+    const filtered = !!(albums || req.takenFrom || req.takenTo || req.camera || req.kind || req.category);
     const scoped = filtered
       ? this.repos.photoReads.matching({
           albumIds: albums,
@@ -387,6 +388,7 @@ export class Query {
           takenBefore: req.takenTo ? nextDay(req.takenTo) : null,
           camera: req.camera ?? null,
           kind: req.kind ?? null,
+          category: req.category ?? null,
         })
       : null;
     return { albums, scoped };

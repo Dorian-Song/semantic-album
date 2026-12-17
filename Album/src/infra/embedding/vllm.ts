@@ -1,4 +1,4 @@
-import { RejectedError, ServiceUnavailableError } from '../../data-access/egress/errors.js';
+import { RejectedError, ServiceUnavailableError } from '../../shared/service-errors.js';
 import { errorMessage, NoAnswerError, sendJson } from '../../data-access/egress/http.js';
 import type { Embedder } from './embedding.js';
 

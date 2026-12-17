@@ -29,6 +29,16 @@ export interface UnusedAsset {
   thumbnailKey: string | null;
 }
 
+/** What is needed to read a stored photo's files. */
+export interface AssetFiles {
+  format: string;
+  byteSize: number;
+  width: number | null;
+  height: number | null;
+  objectKey: string;
+  derivativeKey: string | null;
+}
+
 /** File records (the assets table). */
 export class AssetRepository {
   constructor(private readonly db: Db) {}
@@ -57,10 +67,10 @@ export class AssetRepository {
     return !!this.db.prepare('SELECT 1 FROM assets WHERE id = ? AND orphaned_at IS NULL').get(id);
   }
 
-  files(id: string): { format: string; byteSize: number; objectKey: string; derivativeKey: string | null } | undefined {
+  files(id: string): AssetFiles | undefined {
     return this.db
-      .prepare('SELECT format, byte_size AS byteSize, object_key AS objectKey, derivative_key AS derivativeKey FROM assets WHERE id = ?')
-      .get(id) as { format: string; byteSize: number; objectKey: string; derivativeKey: string | null } | undefined;
+      .prepare('SELECT format, byte_size AS byteSize, width, height, object_key AS objectKey, derivative_key AS derivativeKey FROM assets WHERE id = ?')
+      .get(id) as AssetFiles | undefined;
   }
 
   /** Marks photos left without any album as unused, from now. Returns how many were marked. */

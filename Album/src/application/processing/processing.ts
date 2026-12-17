@@ -1,8 +1,9 @@
 import type { Repositories } from '../../data-access/repositories/index.js';
 import { TASK_KINDS, type TaskKind, type TaskStatus } from '../../data-access/repositories/tasks.js';
-import { notFound } from '../../shared/errors.js';
+import { badRequest, notFound } from '../../shared/errors.js';
+import type { SettingsService } from '../../infra/settings/settings.js';
 import { PROMPT_REVISION } from './prompt.js';
-import { DescribeStep, DescriptionEmbeddingStep, ImageEmbeddingStep, NormalizeStep, type StepDeps } from './steps.js';
+import { DescribeStep, DescriptionEmbeddingStep, ImageEmbeddingStep, TidyStep, type StepDeps } from './steps.js';
 import type { KindSummary, TaskQueue } from './queue.js';
 
 export type { TaskKind };
@@ -11,18 +12,21 @@ export type { TaskKind };
 export type ImportProcessing = Record<TaskKind, { total: number; done: number; failed: number }>;
 
 /**
- * Turns a stored photo into complete, searchable data: description, n8n normalisation, image and description
+ * Turns a stored photo into complete, searchable data: description, n8n categories, image and description
  * vectors, search content. Other modules register work here; the order of steps lives here too.
  */
 export class Processing {
+  private readonly settings: SettingsService;
+
   constructor(
     private readonly repos: Repositories,
     readonly queue: TaskQueue,
     deps: Omit<StepDeps, 'queue' | 'repos'>,
   ) {
     const d: StepDeps = { ...deps, repos, queue };
+    this.settings = deps.settings;
     queue.register('caption', new DescribeStep(d));
-    queue.register('enrichment', new NormalizeStep(d));
+    queue.register('enrichment', new TidyStep(d));
     queue.register('embedding', new ImageEmbeddingStep(d));
     queue.register('text_embedding', new DescriptionEmbeddingStep(d));
   }
@@ -39,13 +43,17 @@ export class Processing {
 
   /** The user's description changed: recompute the description vector. */
   descriptionChanged(assetId: string): void {
-    this.queue.nextRevision(assetId, 'text_embedding');
+    this.queue.again(assetId, 'text_embedding');
+    this.queue.kick();
   }
 
   /** Queues a fresh AI description. Returns its revision. */
   regenerateDescription(assetId: string): number {
     if (!this.repos.assets.isInUse(assetId)) throw notFound('Photo');
-    return this.queue.nextRevision(assetId, 'caption');
+    // One already being written counts: describing the photo twice would only cost twice.
+    const revision = this.repos.tasks.isRunning(assetId, 'caption') ? (this.repos.tasks.latestRevision(assetId, 'caption') ?? 1) : this.queue.again(assetId, 'caption');
+    this.queue.kick();
+    return revision;
   }
 
   /** Photos whose AI description predates the current prompt (or that have none). */
@@ -56,7 +64,20 @@ export class Processing {
   /** Re-describes outdated photos with the current prompt; user descriptions are kept. */
   refreshOutdated(): number {
     const ids = this.repos.descriptions.outdated(PROMPT_REVISION);
-    for (const id of ids) this.queue.nextRevision(id, 'caption');
+    this.repos.tx(() => ids.forEach((id) => this.queue.again(id, 'caption')));
+    this.queue.kick();
+    return ids.length;
+  }
+
+  /**
+   * Sends every AI description through n8n again, so changed category rules also reach photos that were described
+   * before. DeepSeek is not asked again.
+   */
+  reapplyRules(): number {
+    if (!this.settings.n8nTarget()) throw badRequest('missing_n8n', 'Connect n8n first');
+    const ids = this.repos.descriptions.describedByAi();
+    this.repos.tx(() => ids.forEach((id) => this.queue.again(id, 'enrichment')));
+    this.queue.resume('enrichment');
     return ids.length;
   }
 

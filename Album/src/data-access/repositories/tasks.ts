@@ -102,19 +102,16 @@ export class TaskRepository {
     return this.db.prepare(`SELECT max(revision) FROM processing_tasks WHERE asset_id = ? AND kind = ?`).pluck().get(assetId, kind) as number | null;
   }
 
-  /** Revision of a queued or running task of this kind, if any. */
-  openRevision(assetId: string, kind: TaskKind): number | undefined {
-    return this.db
-      .prepare(`SELECT revision FROM processing_tasks WHERE asset_id = ? AND kind = ? AND state IN ('pending', 'running') ORDER BY revision DESC LIMIT 1`)
-      .pluck()
-      .get(assetId, kind) as number | undefined;
+  isRunning(assetId: string, kind: TaskKind): boolean {
+    return !!this.db.prepare(`SELECT 1 FROM processing_tasks WHERE asset_id = ? AND kind = ? AND state = 'running' LIMIT 1`).get(assetId, kind);
   }
 
-  latestSucceededRevision(assetId: string, kind: TaskKind): number | null {
+  /** Revision of the task of this kind that is waiting to run, if any. */
+  waitingRevision(assetId: string, kind: TaskKind): number | undefined {
     return this.db
-      .prepare(`SELECT max(revision) FROM processing_tasks WHERE asset_id = ? AND kind = ? AND state = 'succeeded'`)
+      .prepare(`SELECT revision FROM processing_tasks WHERE asset_id = ? AND kind = ? AND state = 'pending' ORDER BY revision DESC LIMIT 1`)
       .pluck()
-      .get(assetId, kind) as number | null;
+      .get(assetId, kind) as number | undefined;
   }
 
   newerExists(assetId: string, kind: TaskKind, revision: number): boolean {

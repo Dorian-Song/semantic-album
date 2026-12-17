@@ -1,4 +1,4 @@
-import { OutputTooLongError, RejectedError, ServiceUnavailableError } from '../../data-access/egress/errors.js';
+import { OutputTooLongError, RejectedError, ServiceUnavailableError } from '../../shared/service-errors.js';
 import { errorMessage, NoAnswerError, retryAfterMs, sendJson } from '../../data-access/egress/http.js';
 
 /**

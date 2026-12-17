@@ -8,18 +8,13 @@ export const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.
 
 /** Start-up configuration from .env. Changing any of it needs a restart. */
 export interface Env {
-  apiHost: string;
-  apiPort: number;
-  /** Required as X-API-Key on every /api request except the health check; null turns the check off. */
-  apiKey: string | null;
-  /** Second key with the viewer role (browse and search only); null means only the owner key exists. */
-  viewerKey: string | null;
-  /** A read-only copy behind the load balancer: no background work, and only GET/HEAD requests. */
-  replica: boolean;
+  port: number;
   dataDir: string;
-  n8nBaseUrl: string | null;
-  /** Local Baserow holding a text-only copy of the library; null when BASEROW_URL or BASEROW_TOKEN is unset. */
-  baserow: { baseUrl: string; token: string; tables: { albums: number; photos: number; tags: number }; webUrl: string } | null;
+  /** The built web app, served next to the API. */
+  webDir: string;
+  /** The providers' official addresses; only tests point them elsewhere. */
+  deepseekBaseUrl: string;
+  openaiBaseUrl: string;
   vllmEnabled: boolean;
   vllmBaseUrl: string;
   /** Name the vLLM server exposes the model under (--served-model-name). */
@@ -57,24 +52,19 @@ function int(name: string, fallback: number): number {
   return n;
 }
 
-function optionalUrl(name: string): string | null {
-  const raw = process.env[name]?.trim();
-  if (!raw) return null;
-  return new URL(raw).toString().replace(/\/$/, '');
+function url(name: string, fallback: string): string {
+  return new URL(process.env[name]?.trim() || fallback).toString().replace(/\/$/, '');
 }
 
 const secret = (name: SecretName) => process.env[name]?.trim() || null;
 
 export function loadEnv(): Env {
   return {
-    apiHost: process.env.API_HOST?.trim() || '127.0.0.1',
-    apiPort: int('API_PORT', 3200),
-    apiKey: process.env.ALBUM_API_KEY?.trim() || null,
-    viewerKey: process.env.ALBUM_VIEWER_KEY?.trim() || null,
-    replica: process.env.ALBUM_REPLICA === 'true',
+    port: int('PORT', 3200),
     dataDir: path.resolve(PROJECT_ROOT, process.env.DATA_DIR?.trim() || './data'),
-    n8nBaseUrl: optionalUrl('N8N_BASE_URL'),
-    baserow: baserowConfig(),
+    webDir: path.join(PROJECT_ROOT, 'app/dist'),
+    deepseekBaseUrl: url('DEEPSEEK_BASE_URL', 'https://api.deepseek.com'),
+    openaiBaseUrl: url('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
     vllmEnabled: process.env.VLLM_ENABLED === 'true',
     vllmBaseUrl: `http://127.0.0.1:${int('VLLM_PORT', 8000)}`,
     vllmServedModel: 'qwen3-vl-embedding-2b',
@@ -84,22 +74,9 @@ export function loadEnv(): Env {
     importConcurrency: int('IMPORT_CONCURRENCY', Math.max(1, os.availableParallelism() - 1)),
     maxImportBytes: int('MAX_IMPORT_MB', 200) * 1024 * 1024,
     assetGraceMs: int('ASSET_GRACE_HOURS', 24) * 3600 * 1000,
-    envFile: path.join(PROJECT_ROOT, '.env'),
+    envFile: process.env.ALBUM_ENV_FILE === 'none' ? null : path.join(PROJECT_ROOT, '.env'),
     secrets: { DEEPSEEK_API_KEY: secret('DEEPSEEK_API_KEY'), OPENAI_API_KEY: secret('OPENAI_API_KEY'), N8N_WEBHOOK_SECRET: secret('N8N_WEBHOOK_SECRET') },
   };
-}
-
-function baserowConfig(): Env['baserow'] {
-  const baseUrl = optionalUrl('BASEROW_URL');
-  const token = process.env.BASEROW_TOKEN?.trim();
-  if (!baseUrl || !token) return null;
-  const table = (name: string) => {
-    if (!process.env[name]) throw new Error(`${name} must be set when BASEROW_URL and BASEROW_TOKEN are`);
-    return int(name, 0);
-  };
-  // Thumbnail links in Baserow point at the web dev server, whose proxy adds the API key.
-  const webUrl = optionalUrl('ALBUM_WEB_URL') ?? `http://127.0.0.1:${int('WEB_PORT', 5173)}`;
-  return { baseUrl, token, webUrl, tables: { albums: table('BASEROW_TABLE_ALBUMS'), photos: table('BASEROW_TABLE_PHOTOS'), tags: table('BASEROW_TABLE_TAGS') } };
 }
 
 /** VLLM_REVISION, else the REVISION file written when the model was downloaded. */

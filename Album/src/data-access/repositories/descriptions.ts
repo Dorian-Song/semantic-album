@@ -11,14 +11,11 @@ export interface AiDescription {
   promptRevision: number;
 }
 
-export interface Enrichment {
-  caption: string;
+/** The AI description after the n8n workflow tidied and sorted it. */
+export interface TidiedDescription {
+  description: string;
   tags: string[];
   categories: string[];
-  keywords: string[];
-  wordCount: number;
-  rowId: number;
-  storedAt: string;
 }
 
 /** What a photo's description vector is computed from. */
@@ -64,16 +61,10 @@ export class DescriptionRepository {
     return row && { caption: row.caption, tags: JSON.parse(row.tags) as string[] };
   }
 
-  applyEnrichment(assetId: string, e: Enrichment, at: string): void {
+  applyTidied(assetId: string, t: TidiedDescription, at: string): void {
     this.db
       .prepare(`UPDATE descriptions SET ai_caption = ?, ai_tags = ?, enrichment = ?, enrichment_state = 'done', updated_at = ? WHERE asset_id = ?`)
-      .run(
-        e.caption,
-        JSON.stringify(e.tags),
-        JSON.stringify({ categories: e.categories, keywords: e.keywords, wordCount: e.wordCount, rowId: e.rowId, storedAt: e.storedAt }),
-        at,
-        assetId,
-      );
+      .run(t.description, JSON.stringify(t.tags), JSON.stringify({ categories: t.categories }), at, assetId);
   }
 
   source(assetId: string): DescriptionSource | undefined {
@@ -95,6 +86,17 @@ export class DescriptionRepository {
       )
       .pluck()
       .all(promptRevision) as string[];
+  }
+
+  /** Photos in the library that have an AI description. */
+  describedByAi(): string[] {
+    return this.db
+      .prepare(
+        `SELECT d.asset_id FROM descriptions d JOIN assets a ON a.id = d.asset_id
+          WHERE d.ai_caption IS NOT NULL AND a.orphaned_at IS NULL AND EXISTS (SELECT 1 FROM album_assets WHERE asset_id = a.id)`,
+      )
+      .pluck()
+      .all() as string[];
   }
 
   delete(assetId: string): void {

@@ -1,5 +1,5 @@
 import { answers } from '../../data-access/egress/http.js';
-import { enrich, purge } from '../../data-access/egress/n8n.js';
+import { deleteRecord, n8nAnswers, tidyText } from '../../data-access/egress/n8n.js';
 import type { Repositories } from '../../data-access/repositories/index.js';
 import { badRequest } from '../../shared/errors.js';
 import type { Imaging } from '../imaging/imaging.js';
@@ -14,7 +14,7 @@ export interface Health {
   services: { database: ServiceState; n8n: ServiceState; embedding: ServiceState };
 }
 
-const TEST_ASSET = 'album-connection-test';
+const TEST_PHOTO = 'album-connection-test';
 
 /** A small picture with an unambiguous subject, so a provider test proves both the key and image input. */
 const TEST_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="384">
@@ -37,8 +37,9 @@ export class Observability {
   async health(): Promise<Health> {
     const database: ServiceState = this.repos.ping() ? 'ok' : 'unreachable';
     const probe = async (url: string): Promise<ServiceState> => ((await answers(url)) ? 'ok' : 'unreachable');
+    const target = this.settings.n8nTarget();
     const [n8n, embedding] = await Promise.all([
-      this.env.n8nBaseUrl ? probe(`${this.env.n8nBaseUrl}/healthz`) : Promise.resolve<ServiceState>('not_configured'),
+      target ? n8nAnswers(target.webhookUrl).then<ServiceState>((ok) => (ok ? 'ok' : 'unreachable')) : Promise.resolve<ServiceState>('not_configured'),
       this.env.vllmEnabled ? probe(`${this.env.vllmBaseUrl}/health`) : Promise.resolve<ServiceState>('disabled'),
     ]);
     return { status: database === 'ok' ? 'ok' : 'degraded', services: { database, n8n, embedding } };
@@ -49,21 +50,14 @@ export class Observability {
     return { heifDec: !!t.heifDec, ffmpeg: !!t.ffmpeg, magick: !!t.magick };
   }
 
-  /** Round trip through the n8n workflow with a test caption: Data Table write, read back, then delete. */
-  async testN8n(): Promise<{ ok: true; rowId: number; caption: string; categories: string[]; cleanedUp: number } | { ok: false; message: string }> {
-    const { webhookUrl, secret } = this.settings.get().n8n;
-    if (!webhookUrl || !secret) throw badRequest('missing_n8n', 'Save the n8n webhook URL and secret first');
-    const target = { webhookUrl, secret };
+  /** Round trip through the n8n workflow with a test description: the record is written to Baserow, then deleted. */
+  async testN8n(): Promise<{ ok: true; description: string; categories: string[] } | { ok: false; message: string }> {
+    const target = this.settings.n8nTarget();
+    if (!target) throw badRequest('missing_n8n', 'Save the n8n webhook URL and secret first');
     try {
-      const r = await enrich(target, {
-        assetId: TEST_ASSET,
-        taskId: 'connection-test',
-        revision: 1,
-        caption: 'a brown dog sleeping on a sofa in a living room',
-        tags: ['Dog', 'sofa', 'living room'],
-      });
-      const cleanup = await purge(target, TEST_ASSET);
-      return { ok: true, rowId: r.rowId, caption: r.caption, categories: r.categories, cleanedUp: cleanup.deleted };
+      const r = await tidyText(target, { photoId: TEST_PHOTO, description: 'a brown dog sleeping on a sofa in a living room', tags: ['Dog', 'sofa', 'living room'] });
+      await deleteRecord(target, TEST_PHOTO);
+      return { ok: true, description: r.description, categories: r.categories };
     } catch (err) {
       return { ok: false, message: err instanceof Error ? err.message : String(err) };
     }

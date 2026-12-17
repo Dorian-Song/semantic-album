@@ -15,7 +15,7 @@ export function registerPhotoRoutes(app: FastifyInstance, { library, query, proc
     return reply.send(f.stream);
   }
 
-  app.get<{ Querystring: PageQuery & { order: 'date' | 'recent'; kind?: string } }>(
+  app.get<{ Querystring: PageQuery & { order: 'date' | 'recent'; category?: string } }>(
     '/api/photos',
     {
       schema: {
@@ -24,12 +24,12 @@ export function registerPhotoRoutes(app: FastifyInstance, { library, query, proc
           properties: {
             ...pageQuery.properties,
             order: { type: 'string', enum: ['date', 'recent'], default: 'date' },
-            kind: { type: 'string', enum: ['photo', 'screenshot', 'document', 'illustration', 'other'] },
+            category: { type: 'string', maxLength: 100 },
           },
         },
       },
     },
-    async (req) => query.allPhotos(req.query.offset, req.query.limit, req.query.order, req.query.kind),
+    async (req) => query.allPhotos(req.query.offset, req.query.limit, req.query.order, req.query.category),
   );
 
   app.get<IdParams & { Querystring: { album?: string } }>('/api/photos/:id', { schema: { params: idParams, querystring: albumQuery } }, async (req) => ({

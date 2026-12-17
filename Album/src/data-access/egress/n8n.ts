@@ -1,27 +1,16 @@
-import { RejectedError, ServiceUnavailableError } from './errors.js';
+import { RejectedError, ServiceUnavailableError } from '../../shared/service-errors.js';
 import { answers, errorMessage, NoAnswerError, sendJson } from './http.js';
 
-/** JSON contract with the "Album enrichment" n8n workflow (n8n/workflow.mjs). */
-export interface EnrichmentRequest {
-  assetId: string;
-  taskId: string;
-  revision: number;
-  caption: string;
+/** JSON contract with the "Album text" n8n workflow (n8n/workflow.mjs). Text only; photos are never sent. */
+export interface TextRecord {
+  photoId: string;
+  description: string;
   tags: string[];
 }
 
-export interface EnrichmentResult {
-  key: string;
-  assetId: string;
-  revision: number;
-  caption: string;
-  tags: string[];
-  keywords: string[];
+/** The tidied text, with the categories that the rules table in Baserow gives it. */
+export interface TidiedText extends TextRecord {
   categories: string[];
-  wordCount: number;
-  /** Data Table row the workflow wrote and read back. */
-  rowId: number;
-  storedAt: string;
 }
 
 export interface N8nTarget {
@@ -29,17 +18,17 @@ export interface N8nTarget {
   secret: string;
 }
 
-const purgeUrl = (webhookUrl: string) => `${webhookUrl.replace(/\/$/, '')}/purge`;
+const deleteUrl = (webhookUrl: string) => `${webhookUrl.replace(/\/$/, '')}/delete`;
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 /**
- * The connection to the n8n webhooks. Problems that affect every photo (down, wrong secret, workflow not
- * published) are "unavailable"; a refused payload is "rejected"; a workflow error is transient. Only text is sent.
+ * Calls one of the workflow's webhooks. Problems that affect every photo (down, wrong secret, workflow not
+ * published) are "unavailable"; a refused payload is "rejected"; a workflow error is transient.
  */
 async function call(url: string, secret: string, body: unknown): Promise<unknown> {
   let reply;
   try {
-    reply = await sendJson(url, { headers: { 'X-Album-Secret': secret }, body, timeoutMs: 30_000 });
+    reply = await sendJson(url, { headers: { 'X-Album-Secret': secret }, body, timeoutMs: 60_000 });
   } catch (err) {
     if (err instanceof NoAnswerError) throw new ServiceUnavailableError(`n8n ${err.timedOut ? 'did not answer in time' : 'is not reachable'}`, 60_000);
     throw err;
@@ -52,29 +41,21 @@ async function call(url: string, secret: string, body: unknown): Promise<unknown
   throw new Error(`n8n workflow error: ${msg}`);
 }
 
-export async function enrich(target: N8nTarget, req: EnrichmentRequest): Promise<EnrichmentResult> {
-  const r = (await call(target.webhookUrl, target.secret, req)) as Partial<EnrichmentResult> | null;
-  if (
-    !r ||
-    r.key !== `${req.assetId}:${req.revision}` ||
-    typeof r.caption !== 'string' ||
-    !r.caption.trim() ||
-    !isStrings(r.tags) ||
-    !isStrings(r.keywords) ||
-    !isStrings(r.categories) ||
-    typeof r.rowId !== 'number'
-  ) {
+/** Has the workflow tidy a description, sort it into categories, and keep the record in Baserow. */
+export async function tidyText(target: N8nTarget, record: TextRecord): Promise<TidiedText> {
+  const r = (await call(target.webhookUrl, target.secret, record)) as Partial<TidiedText> | null;
+  if (!r || r.photoId !== record.photoId || typeof r.description !== 'string' || !r.description.trim() || !isStrings(r.tags) || !isStrings(r.categories)) {
     throw new Error('n8n returned an unexpected response; check the workflow');
   }
-  return r as EnrichmentResult;
+  return { photoId: r.photoId, description: r.description, tags: r.tags, categories: r.categories };
 }
 
-/** Deletes the workflow's records of a photo. */
-export async function purge(target: N8nTarget, assetId: string): Promise<{ deleted: number }> {
-  const r = (await call(purgeUrl(target.webhookUrl), target.secret, { assetId })) as { deleted?: unknown } | null;
+/** Deletes a photo's record in Baserow. */
+export async function deleteRecord(target: N8nTarget, photoId: string): Promise<{ deleted: number }> {
+  const r = (await call(deleteUrl(target.webhookUrl), target.secret, { photoId })) as { deleted?: unknown } | null;
   return { deleted: typeof r?.deleted === 'number' ? r.deleted : 0 };
 }
 
-export function n8nAnswers(baseUrl: string): Promise<boolean> {
-  return answers(`${baseUrl}/healthz`);
+export function n8nAnswers(webhookUrl: string): Promise<boolean> {
+  return answers(new URL('/healthz', webhookUrl).toString());
 }

@@ -22,6 +22,7 @@ export function registerSearchRoutes(app: FastifyInstance, { query }: IngressTar
             takenTo: date,
             camera: { type: 'string', maxLength: 200 },
             kind: { type: 'string', enum: ['photo', 'screenshot', 'document', 'illustration', 'other'] },
+            category: { type: 'string', maxLength: 100 },
             offset: { type: 'integer', minimum: 0, default: 0 },
             limit: { type: 'integer', minimum: 1, maximum: 200, default: 60 },
           },
@@ -36,7 +37,7 @@ export function registerSearchRoutes(app: FastifyInstance, { query }: IngressTar
    * text search's URL. The image is read into memory and never written to disk; multipart requests also skip
    * the idempotency store, so no copy of the answer is kept either.
    */
-  app.post<{ Querystring: { albums?: string; from?: string; to?: string; camera?: string; kind?: string } }>(
+  app.post<{ Querystring: { albums?: string; from?: string; to?: string; camera?: string; kind?: string; category?: string } }>(
     '/api/search/image',
     {
       schema: {
@@ -49,6 +50,7 @@ export function registerSearchRoutes(app: FastifyInstance, { query }: IngressTar
             to: date,
             camera: { type: 'string', maxLength: 200 },
             kind: { type: 'string', enum: ['photo', 'screenshot', 'document', 'illustration', 'other'] },
+            category: { type: 'string', maxLength: 100 },
           },
         },
       },
@@ -65,6 +67,7 @@ export function registerSearchRoutes(app: FastifyInstance, { query }: IngressTar
         takenTo: req.query.to,
         camera: req.query.camera,
         kind: req.query.kind,
+        category: req.query.category,
       };
       return query.searchByImage(bytes, scope);
     },

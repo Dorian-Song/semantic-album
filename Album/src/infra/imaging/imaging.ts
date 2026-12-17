@@ -36,8 +36,7 @@ export interface Derived {
   thumbnail: Buffer;
 }
 
-/** Formats sharp decodes itself (its libheif is built with AV1 only, so AVIF but not HEIC). */
-/** Formats sharp decodes itself, in memory; the rest need an external decoder working on files. */
+/** Formats sharp decodes itself, in memory (AVIF but not HEIC); the rest need an external decoder working on files. */
 export const SHARP_NATIVE: ReadonlySet<ImageFormat> = new Set(['jpeg', 'png', 'gif', 'webp', 'tiff', 'avif']);
 const DISPLAY_LONG_EDGE = 2560;
 const THUMBNAIL_LONG_EDGE = 512;
@@ -111,6 +110,32 @@ export class Imaging {
   /** A JPEG no larger than `longEdge` on its longer side. */
   resizeJpeg(image: Buffer, longEdge: number, quality: number): Promise<Buffer> {
     return sharp(image).resize(longEdge, longEdge, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality }).toBuffer();
+  }
+
+  /**
+   * Cuts a very tall or wide image into overlapping pieces along its long side, in order, as JPEGs. Each piece is
+   * at most `aspect` times as long as the short side, and `overlap` (a share of the piece) is repeated in the next
+   * one, so nothing is lost at a cut. At most `maxPieces`: a longer image gets longer pieces.
+   */
+  async slice(image: Buffer, o: { aspect: number; overlap: number; maxPieces: number; shortEdge: number }): Promise<Buffer[]> {
+    const { data, info } = await sharp(image).rotate().flatten({ background: '#ffffff' }).raw().toBuffer({ resolveWithObject: true });
+    const tall = info.height >= info.width;
+    const [long, short] = tall ? [info.height, info.width] : [info.width, info.height];
+    const step = Math.max(short * o.aspect * (1 - o.overlap), long / o.maxPieces);
+    const length = Math.min(long, Math.ceil(step / (1 - o.overlap)));
+    const pieces: Promise<Buffer>[] = [];
+    for (let i = 0; ; i++) {
+      const at = Math.min(Math.round(i * step), long - length);
+      const region = tall ? { left: 0, top: at, width: short, height: length } : { left: at, top: 0, width: length, height: short };
+      pieces.push(
+        sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
+          .extract(region)
+          .resize({ ...(tall ? { width: o.shortEdge } : { height: o.shortEdge }), withoutEnlargement: true })
+          .jpeg({ quality: 88 })
+          .toBuffer(),
+      );
+      if (at + length >= long) return Promise.all(pieces);
+    }
   }
 
   /**

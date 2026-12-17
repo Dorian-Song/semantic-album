@@ -6,7 +6,6 @@ import { DescriptionRepository } from './descriptions.js';
 import { ExportRepository } from './exports.js';
 import { IdempotencyRepository } from './idempotency.js';
 import { ImportRepository } from './imports.js';
-import { MirrorReadRepository } from './mirror-reads.js';
 import { PhotoReadRepository } from './photo-reads.js';
 import { SettingsRepository } from './settings.js';
 import { TaskRepository } from './tasks.js';
@@ -23,7 +22,6 @@ export class Repositories {
   readonly idempotency: IdempotencyRepository;
   readonly cloudDeletions: CloudDeletionRepository;
   readonly photoReads: PhotoReadRepository;
-  readonly mirrorReads: MirrorReadRepository;
 
   constructor(private readonly db: Db) {
     this.assets = new AssetRepository(db);
@@ -36,7 +34,6 @@ export class Repositories {
     this.idempotency = new IdempotencyRepository(db);
     this.cloudDeletions = new CloudDeletionRepository(db);
     this.photoReads = new PhotoReadRepository(db);
-    this.mirrorReads = new MirrorReadRepository(db);
   }
 
   /** Runs several reads and writes as one all-or-nothing unit. Nested calls join the outer unit. */

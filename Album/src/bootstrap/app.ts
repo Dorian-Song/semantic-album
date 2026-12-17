@@ -4,7 +4,6 @@ import { Export } from '../application/export/export.js';
 import { Import } from '../application/import/import.js';
 import { Library } from '../application/library/library.js';
 import { Lifecycle } from '../application/lifecycle/lifecycle.js';
-import { Mirror } from '../application/mirror/mirror.js';
 import { Processing } from '../application/processing/processing.js';
 import { TaskQueue, type QueueOptions } from '../application/processing/queue.js';
 import { Query } from '../application/query/query.js';
@@ -27,7 +26,6 @@ import { SettingsService } from '../infra/settings/settings.js';
 
 const CLEANUP_EVERY_MS = 10 * 60_000;
 const CLOUD_DELETIONS_EVERY_MS = 60_000;
-const BASEROW_MIRROR_EVERY_MS = 60_000;
 
 /** Connects the modules. Background work starts only when `start()` is called. */
 export async function createApp(env: Env, logger: LoggerOption = true, queueOptions: Partial<QueueOptions> = {}, embedderOverride?: Embedder) {
@@ -38,7 +36,7 @@ export async function createApp(env: Env, logger: LoggerOption = true, queueOpti
   const repos = new Repositories(db);
   const imaging = await Imaging.create();
   const settings = new SettingsService(repos.settings, new SecretStore(env.secrets, env.envFile));
-  const llm = new Llm(settings);
+  const llm = new Llm(settings, { deepseek: env.deepseekBaseUrl, openai: env.openaiBaseUrl });
   const embedder =
     embedderOverride ??
     new VllmEmbedder({
@@ -64,9 +62,8 @@ export async function createApp(env: Env, logger: LoggerOption = true, queueOpti
   const exports = new Export(repos, files, app.log);
   const lifecycle = new Lifecycle(repos, files, artifact, search, processing, settings, app.log, env.assetGraceMs);
   const observability = new Observability(env, repos, settings, llm, imaging);
-  const mirror = new Mirror(repos, env.baserow && { target: { baseUrl: env.baserow.baseUrl, token: env.baserow.token }, tables: env.baserow.tables, webUrl: env.baserow.webUrl }, app.log);
 
-  await registerRoutes(app, { library, query, import: imports, processing, export: exports, lifecycle, settings, observability, mirror, idempotency: repos.idempotency, maxUploadBytes: env.maxImportBytes, keys: { owner: env.apiKey, viewer: env.viewerKey }, replica: env.replica });
+  await registerRoutes(app, { library, query, import: imports, processing, export: exports, lifecycle, settings, observability, idempotency: repos.idempotency, maxUploadBytes: env.maxImportBytes, webDir: env.webDir });
 
   const timers: NodeJS.Timeout[] = [];
   const every = (ms: number, fn: () => Promise<unknown>, what: string) => {
@@ -98,7 +95,6 @@ export async function createApp(env: Env, logger: LoggerOption = true, queueOpti
       'clean-up',
     );
     every(CLOUD_DELETIONS_EVERY_MS, () => lifecycle.deleteCloudRecords(), 'cloud record deletion');
-    if (env.baserow) every(BASEROW_MIRROR_EVERY_MS, () => mirror.sync(), 'Baserow mirror');
   }
 
   // Shutdown order: stop accepting requests (Fastify does this first), stop timers, let running work finish, close the database.
@@ -108,5 +104,5 @@ export async function createApp(env: Env, logger: LoggerOption = true, queueOpti
     db.close();
   });
 
-  return { app, start, modules: { repos, files, search, queue, processing, library, import: imports, query, export: exports, lifecycle, mirror } };
+  return { app, start, modules: { repos, files, search, queue, processing, library, import: imports, query, export: exports, lifecycle } };
 }

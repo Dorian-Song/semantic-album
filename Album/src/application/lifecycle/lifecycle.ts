@@ -1,5 +1,5 @@
-import { ServiceUnavailableError } from '../../data-access/egress/errors.js';
-import { purge } from '../../data-access/egress/n8n.js';
+import { ServiceUnavailableError } from '../../shared/service-errors.js';
+import { deleteRecord } from '../../data-access/egress/n8n.js';
 import { FileStore } from '../../data-access/file-store/file-store.js';
 import type { Repositories } from '../../data-access/repositories/index.js';
 import type { SearchStore } from '../../data-access/search-store/search-store.js';
@@ -51,17 +51,17 @@ export class Lifecycle {
     return removed;
   }
 
-  /** Deletes the n8n records of removed photos, with growing intervals while n8n is unavailable. */
+  /** Deletes the Baserow records of removed photos through n8n, with growing intervals while n8n is unavailable. */
   async deleteCloudRecords(): Promise<number> {
-    const { webhookUrl, secret } = this.settings.get().n8n;
-    if (!webhookUrl || !secret || this.purging) return 0;
+    const target = this.settings.n8nTarget();
+    if (!target || this.purging) return 0;
     this.purging = true;
     const queue = this.repos.cloudDeletions;
     let done = 0;
     try {
       for (const assetId of queue.due(nowIso(), 50)) {
         try {
-          await purge({ webhookUrl, secret }, assetId);
+          await deleteRecord(target, assetId);
           queue.done(assetId);
           done++;
         } catch (err) {
@@ -72,7 +72,7 @@ export class Lifecycle {
     } finally {
       this.purging = false;
     }
-    if (done) this.log.info({ deleted: done }, 'deleted n8n records of removed photos');
+    if (done) this.log.info({ deleted: done }, 'deleted Baserow records of removed photos');
     return done;
   }
 

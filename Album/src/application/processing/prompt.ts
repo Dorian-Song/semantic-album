@@ -45,6 +45,38 @@ export const USER_PROMPT = [
 /** Used when an answer ran past the output limit (for example walls of repeated logos), and for the fallback provider. */
 export const SHORT_PROMPT = `${USER_PROMPT} Keep the answer short: at most 15 objects, and at most 50 words of "text".`;
 
+/** Asks for one piece of an image that was cut up because it is too long to read at once. */
+export const piecePrompt = (n: number, of: number, side: 'top to bottom' | 'left to right'): string =>
+  `${SHORT_PROMPT} This image is piece ${n} of ${of} of one long image, cut from ${side}; neighbouring pieces overlap a little. Describe only this piece.`;
+
+/** Asks for one description from the descriptions of the pieces. No image is sent. */
+export const mergePrompt = (pieces: readonly DescriptionFields[]): string =>
+  [
+    `One long image was cut into ${pieces.length} overlapping pieces, and each piece was described separately. Write the description of the whole image.`,
+    'Say what the image is as a whole (for example a chat, an article, a receipt) and what it is about; do not mention pieces or cuts.',
+    'Reply with a JSON object with the keys "caption" (one or two plain English sentences, at most 60 words), "objects" (at most 25, most prominent first),',
+    '"tags" (5 to 12 short lowercase keywords), "kind" (one of "photo", "screenshot", "document", "illustration", "other") and "text" (always an empty string).',
+    'The pieces, in order:',
+    JSON.stringify(pieces.map(({ text, ...p }) => ({ ...p, text: text?.slice(0, 600) ?? '' }))),
+  ].join(' ');
+
+const MAX_TEXT = 4000;
+
+/** Joins the text read from the pieces, leaving out lines that the overlap made appear twice. */
+export function joinPieceText(texts: readonly (string | null)[]): string | null {
+  const out: string[] = [];
+  for (const text of texts) {
+    const lines = (text ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+    // The longest run of lines that ends what we have and begins this piece is the overlap.
+    let repeated = 0;
+    for (let n = Math.min(lines.length, out.length, 40); n > 0 && !repeated; n--) {
+      if (lines.slice(0, n).every((l, i) => l === out[out.length - n + i])) repeated = n;
+    }
+    out.push(...lines.slice(repeated));
+  }
+  return out.join('\n').slice(0, MAX_TEXT) || null;
+}
+
 export const DESCRIPTION_SCHEMA = {
   name: 'photo_description',
   schema: {
@@ -88,6 +120,6 @@ export function parseDescription(text: string): DescriptionFields {
   const objects = keywords(v.objects, 25);
   const tags = keywords(v.tags, 15).filter((t) => !objects.includes(t));
   const kind = typeof v.kind === 'string' && (KINDS as readonly string[]).includes(v.kind.toLowerCase()) ? (v.kind.toLowerCase() as ImageKind) : null;
-  const transcript = typeof v.text === 'string' ? v.text.replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').trim().slice(0, 4000) : '';
+  const transcript = typeof v.text === 'string' ? v.text.replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').trim().slice(0, MAX_TEXT) : '';
   return { caption, tags, objects, kind, text: transcript || null };
 }

@@ -1,4 +1,4 @@
-import { RejectedError, ServiceUnavailableError } from '../../data-access/egress/errors.js';
+import { RejectedError, ServiceUnavailableError } from '../../shared/service-errors.js';
 import type { Repositories } from '../../data-access/repositories/index.js';
 import { TASK_KINDS, type ClaimedTask, type TaskKind, type TaskStatus } from '../../data-access/repositories/tasks.js';
 import type { Logger } from '../../infra/observability/log.js';
@@ -74,17 +74,19 @@ export class TaskQueue {
     for (const kind of kinds) this.repos.tasks.add(newId(), assetId, kind, revision, at);
   }
 
-  /** Queues the next revision of one kind (e.g. "regenerate description") unless one is already queued. Returns the revision. */
-  nextRevision(assetId: string, kind: TaskKind): number {
-    const revision = this.repos.tx(() => {
-      const open = this.repos.tasks.openRevision(assetId, kind);
-      if (open !== undefined) return open;
+  /**
+   * Queues this kind of work again, e.g. because what it works from has changed. Does nothing when a run is already
+   * waiting, which will see the change; a run in progress may have missed it, so another one follows it. Returns the
+   * revision. Safe inside the caller's write; call `kick` after it.
+   */
+  again(assetId: string, kind: TaskKind): number {
+    return this.repos.tx(() => {
+      const waiting = this.repos.tasks.waitingRevision(assetId, kind);
+      if (waiting !== undefined) return waiting;
       const next = (this.repos.tasks.latestRevision(assetId, kind) ?? 0) + 1;
       this.add(assetId, [kind], next);
       return next;
     });
-    this.kick();
-    return revision;
   }
 
   /** Begins claiming work. Call after recover(), so recovery never resets tasks this process is running. */

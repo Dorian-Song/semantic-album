@@ -9,6 +9,9 @@ export function registerProcessingRoutes(app: FastifyInstance, { processing }: I
   /** Re-describe outdated photos with the current prompt. User descriptions are kept. */
   app.post('/api/processing/caption/refresh-outdated', async () => ({ queued: processing.refreshOutdated() }));
 
+  /** After the category rules in Baserow changed: sort all photos again by the new rules. */
+  app.post('/api/processing/enrichment/reapply-rules', async () => ({ queued: processing.reapplyRules() }));
+
   app.post<{ Params: { kind: TaskKind } }>(
     '/api/processing/:kind/retry-failed',
     { schema: { params: { type: 'object', required: ['kind'], properties: { kind: { type: 'string', enum: [...TASK_KINDS] } } } } },

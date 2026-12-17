@@ -1,197 +1,109 @@
-// Builds the "Album enrichment" workflow definition. deploy.mjs fills in the IDs that differ per n8n instance.
-import { randomUUID } from 'node:crypto';
+// The "Album text" workflow: tidy a description, sort it by the rules in Baserow, keep the record in Baserow.
+// setup.mjs fills in what differs per installation (credentials, table and field ids).
 import fs from 'node:fs';
 
 const code = (file) => fs.readFileSync(new URL(`./code/${file}`, import.meta.url), 'utf8');
 
-export const WORKFLOW_NAME = 'Album enrichment';
-export const TABLE_NAME = 'album_enrichment';
-export const CREDENTIAL_NAME = 'Album webhook secret';
-export const ENRICH_PATH = 'album-enrichment';
-export const PURGE_PATH = 'album-enrichment/purge';
-
-export const TABLE_COLUMNS = [
-  { name: 'key', type: 'string' },
-  { name: 'assetId', type: 'string' },
-  { name: 'revision', type: 'number' },
-  { name: 'caption', type: 'string' },
-  { name: 'tags', type: 'string' },
-  { name: 'keywords', type: 'string' },
-  { name: 'categories', type: 'string' },
-  { name: 'wordCount', type: 'number' },
-];
-
-const split = (field) => `($json.${field} ? $json.${field}.split(', ') : [])`;
+export const WORKFLOW_NAME = 'Album text';
+export const TEXT_PATH = 'album-text';
+export const DELETE_PATH = `${TEXT_PATH}/delete`;
 
 /**
- * @param {{ tableId: string, credential: { id: string, name: string }, webhookIds?: { enrich?: string, purge?: string } }} ids
+ * @param {{
+ *   webhook: { id: string, name: string }, baserow: { id: string, name: string },
+ *   rules: { table: number }, photos: { table: number, fields: Record<'Description' | 'Tags' | 'Categories' | 'Photo ID', number> }
+ * }} ids
  */
-export function buildWorkflow({ tableId, credential, webhookIds = {} }) {
-  const table = { __rl: true, mode: 'id', value: tableId };
-  const auth = { httpHeaderAuth: { id: credential.id, name: credential.name } };
+export function buildWorkflow({ webhook, baserow, rules, photos }) {
+  let n = 0;
+  const node = (name, type, typeVersion, position, parameters, extra = {}) => ({
+    id: `album-text-${++n}`,
+    name,
+    type: `n8n-nodes-base.${type}`,
+    typeVersion,
+    position,
+    parameters,
+    ...extra,
+  });
+  const receive = (name, path, position) =>
+    node(name, 'webhook', 2.1, position, { httpMethod: 'POST', path, authentication: 'headerAuth', responseMode: 'responseNode', options: {} }, {
+      webhookId: path.replace('/', '-'),
+      credentials: { httpHeaderAuth: webhook },
+    });
+  const yes = (name, position, leftValue) =>
+    node(name, 'if', 2.2, position, {
+      conditions: {
+        options: { caseSensitive: true, leftValue: '', typeValidation: 'strict', version: 2 },
+        conditions: [{ id: name, leftValue, rightValue: '', operator: { type: 'boolean', operation: 'true', singleValue: true } }],
+        combinator: 'and',
+      },
+      options: {},
+    });
+  const answer = (name, position, body, status) =>
+    node(name, 'respondToWebhook', 1.5, position, { respondWith: 'json', responseBody: `={{ JSON.stringify(${body}) }}`, options: status ? { responseCode: status } : {} });
+  // A short outage or rate limit of Baserow is ridden out here; a longer one is retried by Album.
+  const table = (name, operation, tableId, position, parameters, extra = {}) =>
+    node(name, 'baserow', 1.1, position, { authentication: 'databaseToken', resource: 'row', operation, tableId, ...parameters }, {
+      credentials: { baserowTokenApi: baserow },
+      retryOnFail: true,
+      maxTries: 3,
+      waitBetweenTries: 2000,
+      ...extra,
+    });
+  const find = (name, position, photoId) =>
+    table(name, 'getAll', photos.table, position, {
+      returnAll: true,
+      additionalOptions: { filters: { fields: [{ field: photos.fields['Photo ID'], operator: 'equal', value: photoId }] } },
+    }, { alwaysOutputData: true });
+
+  const sorted = "$('Apply category rules').first().json";
+  const record = {
+    dataToSend: 'defineBelow',
+    fieldsUi: {
+      fieldValues: [
+        { fieldId: photos.fields.Description, fieldValue: `={{ ${sorted}.description }}` },
+        { fieldId: photos.fields.Tags, fieldValue: `={{ ${sorted}.tags.join(', ') }}` },
+        { fieldId: photos.fields.Categories, fieldValue: `={{ ${sorted}.ruleIds }}` },
+        { fieldId: photos.fields['Photo ID'], fieldValue: `={{ ${sorted}.photoId }}` },
+      ],
+    },
+  };
+
   const nodes = [
-    {
-      id: randomUUID(),
-      name: 'Receive caption',
-      type: 'n8n-nodes-base.webhook',
-      typeVersion: 2.1,
-      position: [0, 0],
-      webhookId: webhookIds.enrich ?? randomUUID(),
-      parameters: { httpMethod: 'POST', path: ENRICH_PATH, authentication: 'headerAuth', responseMode: 'responseNode', options: {} },
-      credentials: auth,
-    },
-    {
-      id: randomUUID(),
-      name: 'Validate and normalize',
-      type: 'n8n-nodes-base.code',
-      typeVersion: 2,
-      position: [220, 0],
-      parameters: { mode: 'runOnceForEachItem', jsCode: code('normalize-caption.js') },
-    },
-    {
-      id: randomUUID(),
-      name: 'Valid?',
-      type: 'n8n-nodes-base.if',
-      typeVersion: 2.2,
-      position: [440, 0],
-      parameters: {
-        conditions: {
-          options: { caseSensitive: true, leftValue: '', typeValidation: 'strict', version: 2 },
-          conditions: [
-            {
-              id: randomUUID(),
-              leftValue: '={{ $json.valid }}',
-              rightValue: '',
-              operator: { type: 'boolean', operation: 'true', singleValue: true },
-            },
-          ],
-          combinator: 'and',
-        },
-        options: {},
-      },
-    },
-    {
-      id: randomUUID(),
-      name: 'Build row',
-      type: 'n8n-nodes-base.code',
-      typeVersion: 2,
-      position: [660, -100],
-      parameters: { mode: 'runOnceForEachItem', jsCode: '// The Data Table record, column for column.\nreturn { json: $json.row };' },
-    },
-    {
-      id: randomUUID(),
-      name: 'Upsert enrichment row',
-      type: 'n8n-nodes-base.dataTable',
-      typeVersion: 1.1,
-      position: [880, -100],
-      parameters: {
-        resource: 'row',
-        operation: 'upsert',
-        dataTableId: table,
-        matchType: 'allConditions',
-        filters: { conditions: [{ keyName: 'key', condition: 'eq', keyValue: '={{ $json.key }}' }] },
-        columns: { mappingMode: 'autoMapInputData', value: {}, matchingColumns: [], schema: [] },
-        options: {},
-      },
-    },
-    {
-      id: randomUUID(),
-      name: 'Read row back',
-      type: 'n8n-nodes-base.dataTable',
-      typeVersion: 1.1,
-      position: [1100, -100],
-      parameters: {
-        resource: 'row',
-        operation: 'get',
-        dataTableId: table,
-        matchType: 'allConditions',
-        filters: { conditions: [{ keyName: 'key', condition: 'eq', keyValue: "={{ $('Build row').item.json.key }}" }] },
-        returnAll: false,
-        limit: 1,
-      },
-    },
-    {
-      id: randomUUID(),
-      name: 'Return enrichment',
-      type: 'n8n-nodes-base.respondToWebhook',
-      typeVersion: 1.5,
-      position: [1320, -100],
-      parameters: {
-        respondWith: 'json',
-        responseBody:
-          '={{ JSON.stringify({ key: $json.key, assetId: $json.assetId, revision: $json.revision, caption: $json.caption, ' +
-          `tags: ${split('tags')}, keywords: ${split('keywords')}, categories: ${split('categories')}, ` +
-          'wordCount: $json.wordCount, rowId: $json.id, storedAt: $json.updatedAt }) }}',
-        options: {},
-      },
-    },
-    {
-      id: randomUUID(),
-      name: 'Reject invalid request',
-      type: 'n8n-nodes-base.respondToWebhook',
-      typeVersion: 1.5,
-      position: [660, 100],
-      parameters: { respondWith: 'json', responseBody: '={{ JSON.stringify({ error: $json.error }) }}', options: { responseCode: 422 } },
-    },
-    {
-      id: randomUUID(),
-      name: 'Receive purge request',
-      type: 'n8n-nodes-base.webhook',
-      typeVersion: 2.1,
-      position: [0, 320],
-      webhookId: webhookIds.purge ?? randomUUID(),
-      parameters: { httpMethod: 'POST', path: PURGE_PATH, authentication: 'headerAuth', responseMode: 'responseNode', options: {} },
-      credentials: auth,
-    },
-    {
-      id: randomUUID(),
-      name: 'Validate purge',
-      type: 'n8n-nodes-base.code',
-      typeVersion: 2,
-      position: [220, 320],
-      parameters: { mode: 'runOnceForEachItem', jsCode: code('validate-purge.js') },
-    },
-    {
-      id: randomUUID(),
-      name: 'Delete photo rows',
-      type: 'n8n-nodes-base.dataTable',
-      typeVersion: 1.1,
-      position: [440, 320],
-      alwaysOutputData: true,
-      parameters: {
-        resource: 'row',
-        operation: 'deleteRows',
-        dataTableId: table,
-        matchType: 'allConditions',
-        filters: { conditions: [{ keyName: 'assetId', condition: 'eq', keyValue: '={{ $json.assetId }}' }] },
-        options: {},
-      },
-    },
-    {
-      id: randomUUID(),
-      name: 'Return purge result',
-      type: 'n8n-nodes-base.respondToWebhook',
-      typeVersion: 1.5,
-      position: [660, 320],
-      parameters: {
-        respondWith: 'json',
-        responseBody:
-          "={{ JSON.stringify({ assetId: $('Validate purge').first().json.assetId, deleted: $input.all().filter(i => i.json.id !== undefined).length }) }}",
-        options: {},
-      },
-    },
+    receive('Receive description', TEXT_PATH, [0, 0]),
+    node('Check request', 'code', 2, [220, 0], { mode: 'runOnceForEachItem', jsCode: code('check-request.js') }),
+    yes('Valid?', [440, 0], '={{ $json.valid }}'),
+    table('Read category rules', 'getAll', rules.table, [660, -100], { returnAll: true, additionalOptions: {} }, { alwaysOutputData: true }),
+    node('Apply category rules', 'code', 2, [880, -100], { mode: 'runOnceForAllItems', jsCode: code('apply-rules.js') }),
+    find('Find the photo record', [1100, -100], '={{ $json.photoId }}'),
+    yes('Already there?', [1320, -100], '={{ $json.id !== undefined }}'),
+    table('Update the record', 'update', photos.table, [1540, -200], { rowId: '={{ $json.id }}', ...record }),
+    table('Add a record', 'create', photos.table, [1540, 0], record),
+    answer('Return tidied text', [1760, -100], `{ photoId: ${sorted}.photoId, description: ${sorted}.description, tags: ${sorted}.tags, categories: ${sorted}.categories }`),
+    answer('Reject invalid request', [660, 120], '{ message: $json.error }', 422),
+
+    receive('Photo was deleted', DELETE_PATH, [0, 360]),
+    find('Find its record', [220, 360], '={{ $json.body.photoId }}'),
+    yes('Has a record?', [440, 360], '={{ $json.id !== undefined }}'),
+    table('Delete the record', 'delete', photos.table, [660, 280], { rowId: '={{ $json.id }}' }),
+    answer('Return deleted', [880, 280], '{ deleted: $input.all().length }'),
+    answer('Return nothing to delete', [660, 440], '{ deleted: 0 }'),
   ];
-  const link = (to, index = 0) => ({ node: to, type: 'main', index });
+  const to = (...names) => ({ main: names.map((name) => [{ node: name, type: 'main', index: 0 }]) });
   const connections = {
-    'Receive caption': { main: [[link('Validate and normalize')]] },
-    'Validate and normalize': { main: [[link('Valid?')]] },
-    'Valid?': { main: [[link('Build row')], [link('Reject invalid request')]] },
-    'Build row': { main: [[link('Upsert enrichment row')]] },
-    'Upsert enrichment row': { main: [[link('Read row back')]] },
-    'Read row back': { main: [[link('Return enrichment')]] },
-    'Receive purge request': { main: [[link('Validate purge')]] },
-    'Validate purge': { main: [[link('Delete photo rows')]] },
-    'Delete photo rows': { main: [[link('Return purge result')]] },
+    'Receive description': to('Check request'),
+    'Check request': to('Valid?'),
+    'Valid?': to('Read category rules', 'Reject invalid request'),
+    'Read category rules': to('Apply category rules'),
+    'Apply category rules': to('Find the photo record'),
+    'Find the photo record': to('Already there?'),
+    'Already there?': to('Update the record', 'Add a record'),
+    'Update the record': to('Return tidied text'),
+    'Add a record': to('Return tidied text'),
+    'Photo was deleted': to('Find its record'),
+    'Find its record': to('Has a record?'),
+    'Has a record?': to('Delete the record', 'Return nothing to delete'),
+    'Delete the record': to('Return deleted'),
   };
   return { name: WORKFLOW_NAME, nodes, connections, settings: { executionOrder: 'v1' } };
 }

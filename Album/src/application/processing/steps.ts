@@ -1,15 +1,28 @@
-import { RejectedError, ServiceUnavailableError } from '../../data-access/egress/errors.js';
-import { enrich } from '../../data-access/egress/n8n.js';
+import { tidyText } from '../../data-access/egress/n8n.js';
 import type { FileStore } from '../../data-access/file-store/file-store.js';
+import type { AssetFiles } from '../../data-access/repositories/assets.js';
 import type { Repositories } from '../../data-access/repositories/index.js';
 import type { ClaimedTask } from '../../data-access/repositories/tasks.js';
 import type { SearchStore } from '../../data-access/search-store/search-store.js';
-import type { Embedder } from '../../infra/embedding/embedding.js';
-import type { Imaging } from '../../infra/imaging/imaging.js';
-import type { Llm, LlmImage } from '../../infra/llm/llm.js';
+import { EMBED_LONG_EDGE, type Embedder } from '../../infra/embedding/embedding.js';
+import { SHARP_NATIVE, type Imaging } from '../../infra/imaging/imaging.js';
+import type { ImageFormat } from '../../infra/imaging/format.js';
+import type { Llm, LlmImage, LlmResult } from '../../infra/llm/llm.js';
 import type { SettingsService } from '../../infra/settings/settings.js';
 import { nowIso } from '../../shared/ids.js';
-import { DESCRIPTION_SCHEMA, parseDescription, PROMPT_REVISION, SHORT_PROMPT, SYSTEM_PROMPT, USER_PROMPT } from './prompt.js';
+import { RejectedError, ServiceUnavailableError } from '../../shared/service-errors.js';
+import {
+  DESCRIPTION_SCHEMA,
+  joinPieceText,
+  mergePrompt,
+  parseDescription,
+  piecePrompt,
+  PROMPT_REVISION,
+  SHORT_PROMPT,
+  SYSTEM_PROMPT,
+  USER_PROMPT,
+  type DescriptionFields,
+} from './prompt.js';
 import { DeferredError, type StepHandler, type TaskQueue } from './queue.js';
 
 export interface StepDeps {
@@ -31,9 +44,14 @@ const PROVIDER_FORMATS: Record<string, LlmImage['mime']> = { jpeg: 'image/jpeg',
  * bounds memory: with hundreds of requests in flight, each holds its image and its base64 copy.
  */
 const MAX_ORIGINAL_BYTES = 5 * 1024 * 1024;
-/** The embedding model resizes images to about 1.3 megapixels anyway. */
-/** Long edge of the JPEG sent for image embedding; queries by image use the same size. */
-export const EMBED_LONG_EDGE = 1280;
+/**
+ * The providers shrink an image to about one megapixel, so in a very tall or wide one (a scrolling screenshot) text
+ * becomes unreadable. From this shape and size on, the image is described in pieces.
+ */
+const LONG_IMAGE = { ratio: 3, longEdge: 2400 };
+const PIECES = { aspect: 1.6, overlap: 0.12, maxPieces: 10, shortEdge: 1200 };
+/** n8n requests in flight. Each one makes a few calls to Baserow, whose cloud allows ten at a time. */
+const N8N_CONCURRENCY = 3;
 
 /** Describes the photo with the AI model and stores the draft (never the user's text). */
 export class DescribeStep implements StepHandler {
@@ -44,29 +62,49 @@ export class DescribeStep implements StepHandler {
   }
 
   async run(task: ClaimedTask): Promise<{ provider: string }> {
-    const { repos, settings, llm, search, queue } = this.d;
+    const { repos, settings, search, queue } = this.d;
     if (!settings.get().captionsEnabled) throw new ServiceUnavailableError('AI descriptions are turned off in Settings', 60_000);
     // Checked right before the photo leaves the machine: a photo removed from the library is never sent.
     if (!repos.assets.isInUse(task.assetId)) throw new DeferredError('The photo is no longer in the library');
+    const files = repos.assets.files(task.assetId);
+    if (!files) throw new RejectedError('The photo no longer exists');
 
-    const image = await this.loadImage(task.assetId);
-    const r = await llm.generate(
-      { instructions: SYSTEM_PROMPT, prompt: USER_PROMPT, shortPrompt: SHORT_PROMPT, images: [image], schema: DESCRIPTION_SCHEMA, parse: parseDescription },
-      { lastTry: task.attempts >= queue.opts.maxAttempts },
-    );
+    const lastTry = task.attempts >= queue.opts.maxAttempts;
+    const r = isLong(files) ? await this.describeInPieces(files, lastTry) : await this.describe([await this.loadImage(files)], USER_PROMPT, lastTry);
     repos.tx(() => {
       if (!repos.assets.exists(task.assetId)) return;
       repos.descriptions.saveAi(task.assetId, { ...r.value, provider: r.provider, model: r.model, promptRevision: PROMPT_REVISION }, nowIso());
       search.refreshText(task.assetId);
-      queue.add(task.assetId, ['enrichment'], task.revision);
+      queue.again(task.assetId, 'text_embedding');
+      if (settings.n8nTarget()) queue.again(task.assetId, 'enrichment');
     });
-    queue.nextRevision(task.assetId, 'text_embedding');
+    queue.kick();
     return { provider: r.provider };
   }
 
-  private async loadImage(assetId: string): Promise<LlmImage> {
-    const f = this.d.repos.assets.files(assetId);
-    if (!f) throw new RejectedError('The photo no longer exists');
+  private describe(images: LlmImage[], prompt: string, lastTry: boolean, shortPrompt = SHORT_PROMPT): Promise<LlmResult<DescriptionFields>> {
+    return this.d.llm.generate({ instructions: SYSTEM_PROMPT, prompt, shortPrompt, images, schema: DESCRIPTION_SCHEMA, parse: parseDescription }, { lastTry });
+  }
+
+  /** Describes each piece of a long image, then has the model write one description from those. */
+  private async describeInPieces(f: AssetFiles, lastTry: boolean): Promise<LlmResult<DescriptionFields>> {
+    // The display copy is already shrunk, so the original is cut whenever sharp can read it.
+    const source = SHARP_NATIVE.has(f.format as ImageFormat) ? f.objectKey : f.derivativeKey;
+    if (!source) throw new RejectedError('No decodable copy of this photo exists');
+    const pieces = await this.d.imaging.slice(await this.d.files.read(source), PIECES);
+    const side = (f.height ?? 0) >= (f.width ?? 0) ? 'top to bottom' : 'left to right';
+    const parts = await Promise.all(
+      pieces.map((data, i) => {
+        const prompt = piecePrompt(i + 1, pieces.length, side);
+        return this.describe([{ mime: 'image/jpeg', data }], prompt, lastTry, prompt);
+      }),
+    );
+    const merge = mergePrompt(parts.map((p) => p.value));
+    const whole = await this.describe([], merge, lastTry, merge);
+    return { ...whole, value: { ...whole.value, text: joinPieceText(parts.map((p) => p.value.text)) } };
+  }
+
+  private async loadImage(f: AssetFiles): Promise<LlmImage> {
     const mime = PROVIDER_FORMATS[f.format];
     if (mime && f.byteSize <= MAX_ORIGINAL_BYTES) return { mime, data: await this.d.files.read(f.objectKey) };
     if (!f.derivativeKey) throw new RejectedError('No browser-compatible copy of this photo exists');
@@ -74,36 +112,41 @@ export class DescribeStep implements StepHandler {
   }
 }
 
+function isLong(f: AssetFiles): boolean {
+  if (!f.width || !f.height) return false;
+  const long = Math.max(f.width, f.height);
+  return long >= LONG_IMAGE.longEdge && long / Math.min(f.width, f.height) >= LONG_IMAGE.ratio;
+}
+
 /**
- * Sends a finished AI caption through the n8n workflow, which normalises it, writes a Data Table row, reads it
- * back, and returns it. The result updates the AI draft only; a user's description is never touched.
+ * Sends a finished AI description through the n8n workflow, which tidies it, sorts it into categories by the rules
+ * table in Baserow, and keeps the record there. Updates the AI draft only; a user's description is neither sent nor
+ * changed.
  */
-export class NormalizeStep implements StepHandler {
+export class TidyStep implements StepHandler {
   constructor(private readonly d: StepDeps) {}
 
   concurrency(): number {
-    return this.d.settings.get().enrichmentConcurrency;
+    return N8N_CONCURRENCY;
   }
 
   async run(task: ClaimedTask): Promise<{ provider: string } | void> {
     const { repos, settings, search, queue } = this.d;
-    const { webhookUrl, secret } = settings.get().n8n;
-    if (!webhookUrl || !secret) throw new ServiceUnavailableError('Connect n8n in Settings', 60_000);
-    const superseded = () => {
-      const latest = repos.tasks.latestSucceededRevision(task.assetId, 'caption');
-      return latest !== null && task.revision < latest;
-    };
-    if (superseded()) return;
+    const target = settings.n8nTarget();
+    if (!target) throw new ServiceUnavailableError('Connect n8n in Settings', 60_000);
+    const superseded = () => repos.tasks.newerExists(task.assetId, 'enrichment', task.revision);
     const d = repos.descriptions.aiCaption(task.assetId);
-    if (!d?.caption) return;
+    if (!d?.caption || superseded()) return;
 
-    const r = await enrich({ webhookUrl, secret }, { assetId: task.assetId, taskId: task.id, revision: task.revision, caption: d.caption, tags: d.tags });
+    const r = await tidyText(target, { photoId: task.assetId, description: d.caption, tags: d.tags });
     repos.tx(() => {
-      if (superseded()) return;
-      repos.descriptions.applyEnrichment(task.assetId, r, nowIso());
+      // While n8n was working the AI may have written a newer description; its own run follows this one.
+      if (superseded() || !repos.assets.exists(task.assetId)) return;
+      repos.descriptions.applyTidied(task.assetId, r, nowIso());
       search.refreshText(task.assetId);
+      if (r.description !== d.caption || r.tags.join() !== d.tags.join()) queue.again(task.assetId, 'text_embedding');
     });
-    queue.nextRevision(task.assetId, 'text_embedding');
+    queue.kick();
     return { provider: 'n8n' };
   }
 }
@@ -164,7 +207,7 @@ export class DescriptionEmbeddingStep implements StepHandler {
     }
     const vector = await embedder.embedText(doc);
     repos.tx(() => {
-      if (repos.assets.exists(task.assetId)) search.putDescriptionVector(task.assetId, vector);
+      if (repos.assets.exists(task.assetId) && !repos.tasks.newerExists(task.assetId, 'text_embedding', task.revision)) search.putDescriptionVector(task.assetId, vector);
     });
     return { provider: embedder.modelId };
   }

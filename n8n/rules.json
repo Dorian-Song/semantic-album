@@ -1,0 +1,12 @@
+{
+  "people": "person, people, man, men, woman, women, child, children, boy, girl, baby, crowd, family, portrait, player",
+  "animals": "animal, pet, dog, puppy, puppies, cat, kitten, bird, horse, cow, sheep, elephant, bear, zebra, giraffe, fish, insect, butterfly",
+  "food": "food, pizza, sandwich, cake, donut, fruit, banana, apple, vegetable, broccoli, carrot, meal, dish, bread, coffee, dessert, breakfast, lunch, dinner",
+  "nature": "nature, tree, forest, mountain, hill, beach, sea, ocean, lake, river, waterfall, field, grass, flower, sky, sunset, sunrise, snow, landscape, garden",
+  "city": "city, street, road, building, skyscraper, traffic, sidewalk, downtown, urban, bridge, crosswalk, intersection, architecture",
+  "indoor": "indoor, room, kitchen, bedroom, bathroom, living room, office, desk, couch, sofa, bed, restaurant",
+  "vehicles": "vehicle, car, bus, truck, train, tram, motorcycle, bicycle, bike, boat, ship, airplane, plane",
+  "sports": "sport, tennis, baseball, soccer, football, basketball, skateboard, skateboarding, surfing, surfboard, skiing, snowboard, frisbee",
+  "text": "text, sign, writing, label, poster, banner, document, receipt, screenshot",
+  "night": "night, nighttime, evening, neon, moonlight, starry"
+}

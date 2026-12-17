@@ -1,4 +1,4 @@
-import { OutputTooLongError, RejectedError, ServiceUnavailableError } from '../../data-access/egress/errors.js';
+import { OutputTooLongError, RejectedError, ServiceUnavailableError } from '../../shared/service-errors.js';
 import type { SettingsService } from '../settings/settings.js';
 import { deepseek, openai, type LlmImage, type ProviderConfig, type ProviderName } from './providers.js';
 
@@ -26,26 +26,30 @@ export interface LlmResult<T> {
 }
 
 /**
- * Large-language-model calls. DeepSeek answers by default; OpenAI is the fallback, used only when DeepSeek
- * cannot handle this request (it rejected it, the answer was unusable or cut off even in short form) or, on the
- * caller's last try, failed for any other reason. A rate limit or a refused account is reported to the caller,
+ * Large-language-model calls. DeepSeek answers by default, and is asked a second time when its answer was unusable
+ * (not the requested JSON) or cut off. OpenAI is the fallback, used only when DeepSeek still cannot handle this
+ * request or, on the caller's last try, failed for any other reason. A rate limit or a refused account is reported to the caller,
  * never answered by switching providers.
  */
 export class Llm {
-  constructor(private readonly settings: SettingsService) {}
+  constructor(
+    private readonly settings: SettingsService,
+    private readonly baseUrls: Record<ProviderName, string>,
+  ) {}
 
   async generate<T>(req: LlmRequest<T>, opts: { lastTry?: boolean } = {}): Promise<LlmResult<T>> {
     const s = this.settings.get();
     if (!s.deepseek.apiKey) throw new ServiceUnavailableError('Add a DeepSeek API key in Settings', 60_000);
-    const primary: ProviderConfig = { baseUrl: s.deepseek.baseUrl, model: s.deepseek.model, apiKey: s.deepseek.apiKey };
+    const primary: ProviderConfig = { baseUrl: this.baseUrls.deepseek, model: s.deepseek.model, apiKey: s.deepseek.apiKey };
 
     let failure: unknown;
     try {
       try {
         return await this.ask('deepseek', primary, req, req.prompt);
       } catch (err) {
-        if (!(err instanceof OutputTooLongError) || !req.shortPrompt) throw err;
-        return await this.ask('deepseek', primary, req, req.shortPrompt);
+        if (err instanceof OutputTooLongError && req.shortPrompt) return await this.ask('deepseek', primary, req, req.shortPrompt);
+        if (err instanceof InvalidOutputError) return await this.ask('deepseek', primary, req, req.prompt);
+        throw err;
       }
     } catch (err) {
       failure = err;
@@ -58,7 +62,7 @@ export class Llm {
       throw failure instanceof OutputTooLongError ? new RejectedError(failure.message) : failure;
     }
     try {
-      return await this.ask('openai', { baseUrl: fb.baseUrl, model: fb.model, apiKey: fb.apiKey }, req, req.shortPrompt ?? req.prompt);
+      return await this.ask('openai', { baseUrl: this.baseUrls.openai, model: fb.model, apiKey: fb.apiKey }, req, req.shortPrompt ?? req.prompt);
     } catch (fallbackErr) {
       const why = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
       throw new RejectedError(`${(failure as Error).message}; OpenAI fallback also failed: ${why}`);
@@ -70,10 +74,10 @@ export class Llm {
     const s = this.settings.get();
     if (provider === 'deepseek') {
       if (!s.deepseek.apiKey) throw new ServiceUnavailableError('Save a DeepSeek API key first');
-      return this.ask('deepseek', { baseUrl: s.deepseek.baseUrl, model: s.deepseek.model, apiKey: s.deepseek.apiKey }, req, req.prompt);
+      return this.ask('deepseek', { baseUrl: this.baseUrls.deepseek, model: s.deepseek.model, apiKey: s.deepseek.apiKey }, req, req.prompt);
     }
     if (!s.openai.apiKey || !s.openai.model) throw new ServiceUnavailableError('Save an OpenAI API key and model first');
-    return this.ask('openai', { baseUrl: s.openai.baseUrl, model: s.openai.model, apiKey: s.openai.apiKey }, req, req.prompt);
+    return this.ask('openai', { baseUrl: this.baseUrls.openai, model: s.openai.model, apiKey: s.openai.apiKey }, req, req.prompt);
   }
 
   private async ask<T>(provider: ProviderName, cfg: ProviderConfig, req: LlmRequest<T>, prompt: string): Promise<LlmResult<T>> {
