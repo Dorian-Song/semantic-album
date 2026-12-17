@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 
 const API = process.argv.includes('--api') ? process.argv[process.argv.indexOf('--api') + 1] : 'http://127.0.0.1:3200';
-const queries = JSON.parse(fs.readFileSync(new URL('../datasets/screens/queries.json', import.meta.url), 'utf8'));
+const queries = JSON.parse(fs.readFileSync(new URL('../../datasets/screens/queries.json', import.meta.url), 'utf8'));
 const idOf = new Map();
 for (let offset = 0; ; offset += 200) {
   const page = await (await fetch(`${API}/api/photos?offset=${offset}&limit=200`)).json();

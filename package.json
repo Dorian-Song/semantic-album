@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node scripts/start.mjs",
     "dev": "node scripts/start.mjs --dev",
-    "build": "pnpm --filter @album/app build",
+    "build": "pnpm --filter @semantic-album/web build",
     "typecheck": "pnpm -r typecheck",
     "test": "node scripts/test.mjs"
   },

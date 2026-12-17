@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const sharp = createRequire(path.join(root, 'src/package.json'))('sharp');
+const sharp = createRequire(path.join(root, 'server/package.json'))('sharp');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'album-test-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -79,7 +79,7 @@ const port = await new Promise((resolve) => {
 });
 const base = `http://127.0.0.1:${port}`;
 let log = '';
-const app = spawn(process.execPath, [path.join(root, 'node_modules/tsx/dist/cli.mjs'), path.join(root, 'src/bootstrap/main.ts')], {
+const app = spawn(process.execPath, [path.join(root, 'node_modules/tsx/dist/cli.mjs'), path.join(root, 'server/bootstrap/main.ts')], {
   env: {
     ...process.env,
     PORT: String(port),
@@ -289,7 +289,7 @@ try {
     assert.equal((await call('POST', '/api/search', { query: 'boat', mode: 'words' })).json.total, 0);
   });
 
-  if (fs.existsSync(path.join(root, 'app/dist/index.html'))) {
+  if (fs.existsSync(path.join(root, 'web/dist/index.html'))) {
     await test('the web app is served, and its pages open directly', async () => {
       const [home, page] = [await call('GET', '/'), await call('GET', '/photos/some-id')];
       assert.equal(home.status, 200);

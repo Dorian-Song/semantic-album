@@ -66,7 +66,7 @@ This log records where the design differs from the original project plan (13 Sep
 ## 2026-09-26 — Retrieval improvements, decided by measurement
 
 **Question:** how to make search better, and whether structured AI output (object lists, transcribed text, image kind) helps or overfits.
-**Method:** two benchmarks against the running system, re-run after each change. `scripts/search-benchmark.mjs` uses 5,000 COCO val2017 photos with 500 human-caption queries (rank of the described photo) and 78 object-name queries ("banana", "handbag"; precision of the top 10 against COCO's annotations). `scripts/screens-benchmark.mjs` uses 14 synthetic screenshots (chat, receipt, boarding pass, long e-mail, ...) as a counterweight, because COCO has no screenshots or documents. At 500 queries, Recall@1 has a standard error of about 2 points, so smaller differences are treated as noise.
+**Method:** two benchmarks against the running system, re-run after each change. `scripts/benchmarks/search.mjs` uses 5,000 COCO val2017 photos with 500 human-caption queries (rank of the described photo) and 78 object-name queries ("banana", "handbag"; precision of the top 10 against COCO's annotations). `scripts/benchmarks/screens.mjs` uses 14 synthetic screenshots (chat, receipt, boarding pass, long e-mail, ...) as a counterweight, because COCO has no screenshots or documents. At 500 queries, Recall@1 has a standard error of about 2 points, so smaller differences are treated as noise.
 
 | Step | Words R@1 / R@10 / obj P@10 | Meaning | Both | Screens top-1 (M / B) |
 | --- | --- | --- | --- | --- |

@@ -9,9 +9,6 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: Album
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -21,7 +18,6 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: Album/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm build

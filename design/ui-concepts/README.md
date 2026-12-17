@@ -1,4 +1,4 @@
-# Album UI concept set
+# Semantic Album UI concept set
 
 These 15 images were generated with Codex's built-in GPT Image tool. They are visual concepts for discussion, not implementation-ready specifications. All intended product copy is in English. The interface is for one person running the application locally; it has no account or profile UI.
 

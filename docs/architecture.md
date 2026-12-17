@@ -20,7 +20,7 @@ Browser (React)
 
 A request may skip layer 3: renaming an album goes ingress → library → repositories. Dependencies only point down. Between business modules there are four, all one-way: import → library → processing, import → processing, and lifecycle → processing.
 
-## Folders (`Album/src/`)
+## Folders (`server/`)
 
 | Folder | Responsibility |
 | --- | --- |
@@ -45,7 +45,7 @@ A request may skip layer 3: renaming an album goes ingress → library → repos
 | `shared/` | Error types, ids, the identity of an embedding model |
 | `database/` | Schema and its migrations |
 
-The web app is in `Album/app/src/`: `pages/`, `components/` by area, `api/` for the REST client, `styles/` with one file per area.
+The web app is in `web/src/`: `pages/`, `components/` by area, `api/` for the REST client, `styles/` with one file per area.
 
 ## What happens to a photo
 

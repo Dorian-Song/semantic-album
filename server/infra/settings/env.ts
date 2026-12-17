@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Project root (the folder holding app/, src/ and .env), used to resolve relative paths such as DATA_DIR=./data. */
+/** Project root (the folder holding server/, web/ and .env), used to resolve relative paths such as DATA_DIR=./data. */
 export const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
 /** Start-up configuration from .env. Changing any of it needs a restart. */
@@ -62,7 +62,7 @@ export function loadEnv(): Env {
   return {
     port: int('PORT', 3200),
     dataDir: path.resolve(PROJECT_ROOT, process.env.DATA_DIR?.trim() || './data'),
-    webDir: path.join(PROJECT_ROOT, 'app/dist'),
+    webDir: path.join(PROJECT_ROOT, 'web/dist'),
     deepseekBaseUrl: url('DEEPSEEK_BASE_URL', 'https://api.deepseek.com'),
     openaiBaseUrl: url('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
     vllmEnabled: process.env.VLLM_ENABLED === 'true',

@@ -24,7 +24,7 @@ const port = process.env.PORT || '3200';
 /** Runs a package's command-line program with this Node.js, so nothing depends on the shell or the platform. */
 const bin = (dir, pkg, file) => [process.execPath, [path.join(root, dir, 'node_modules', pkg, file)]];
 const tsx = [process.execPath, [path.join(root, 'node_modules/tsx/dist/cli.mjs')]];
-const vite = bin('app', 'vite', 'bin/vite.js');
+const vite = bin('web', 'vite', 'bin/vite.js');
 
 function newest(dir) {
   let time = 0;
@@ -35,10 +35,10 @@ function newest(dir) {
 }
 
 if (!dev) {
-  const built = 'app/dist/index.html';
-  if (!fs.existsSync(built) || fs.statSync(built).mtimeMs < Math.max(newest('app/src'), fs.statSync('app/index.html').mtimeMs)) {
+  const built = 'web/dist/index.html';
+  if (!fs.existsSync(built) || fs.statSync(built).mtimeMs < Math.max(newest('web/src'), fs.statSync('web/index.html').mtimeMs)) {
     console.log('[album] building the web app…');
-    const r = spawnSync(vite[0], [...vite[1], 'build', '--logLevel', 'warn'], { cwd: 'app', stdio: 'inherit' });
+    const r = spawnSync(vite[0], [...vite[1], 'build', '--logLevel', 'warn'], { cwd: 'web', stdio: 'inherit' });
     if (r.status !== 0) process.exit(r.status ?? 1);
   }
 }
@@ -78,8 +78,8 @@ if (process.env.VLLM_ENABLED === 'true') {
   }
 }
 
-run('album', [tsx[0], [...tsx[1], ...(dev ? ['watch'] : []), 'src/bootstrap/main.ts']]);
-if (dev) run('web', [vite[0], vite[1]], { cwd: 'app' });
+run('album', [tsx[0], [...tsx[1], ...(dev ? ['watch'] : []), 'server/bootstrap/main.ts']]);
+if (dev) run('web', [vite[0], vite[1]], { cwd: 'web' });
 
 console.log(`\nSemantic Album: http://127.0.0.1:${dev ? 5173 : port}   (Ctrl+C to stop)\n`);
 process.on('SIGINT', () => stop());

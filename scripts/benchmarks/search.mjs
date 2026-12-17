@@ -2,7 +2,7 @@
 // Search quality and latency on COCO val2017, against a running Album backend.
 //
 //   1. Import datasets/coco/val2017 into Album (Import Folder) and let descriptions and embeddings finish.
-//   2. node scripts/search-benchmark.mjs [--queries 500] [--api http://127.0.0.1:3200] [--out results.json]
+//   2. node scripts/benchmarks/search.mjs [--queries 500] [--api http://127.0.0.1:3200] [--out results.json]
 //
 // Each query is a human-written COCO caption of one photo in the library (not the AI description Album
 // stored), so Words search is tested against independent phrasing. For every mode it reports how often the
@@ -16,7 +16,7 @@ const arg = (name, fallback) => {
 const API = arg('api', 'http://127.0.0.1:3200');
 const N = Number(arg('queries', 500));
 const OUT = arg('out', null);
-const CAPTIONS = new URL('../datasets/coco/annotations/captions_val2017.json', import.meta.url);
+const CAPTIONS = new URL('../../datasets/coco/annotations/captions_val2017.json', import.meta.url);
 
 const coco = JSON.parse(fs.readFileSync(CAPTIONS, 'utf8'));
 const fileOf = new Map(coco.images.map((i) => [i.id, i.file_name]));
@@ -79,7 +79,7 @@ for (const mode of ['words', 'meaning', 'both']) {
 
 // Object queries: the COCO category name ("banana", "stop sign") against the photos whose instance
 // annotations contain it. Measures precision of the first page, where a wrong fruit bowl at rank 3 hurts.
-const instances = JSON.parse(fs.readFileSync(new URL('../datasets/coco/annotations/instances_val2017.json', import.meta.url), 'utf8'));
+const instances = JSON.parse(fs.readFileSync(new URL('../../datasets/coco/annotations/instances_val2017.json', import.meta.url), 'utf8'));
 const withCategory = new Map(instances.categories.map((c) => [c.id, { name: c.name, files: new Set() }]));
 for (const a of instances.annotations) {
   const file = fileOf.get(a.image_id);

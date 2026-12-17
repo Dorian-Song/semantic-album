@@ -11,7 +11,7 @@ To change how photos are sorted, edit **Category rules** in Baserow, then press 
 
 ## Setting it up
 
-1. Register at [baserow.io](https://baserow.io); the free plan is enough (3,000 rows). To use your own Baserow server, set `BASEROW_URL` in `Album/.env`.
+1. Register at [baserow.io](https://baserow.io); the free plan is enough (3,000 rows). To use your own Baserow server, set `BASEROW_URL` in `.env`.
 2. Start n8n in this folder:
 
    ```bash
@@ -19,8 +19,8 @@ To change how photos are sorted, edit **Category rules** in Baserow, then press 
    docker compose up -d
    ```
 
-   Open <http://localhost:5678>, create the owner account, then create an API key under **Settings → n8n API** and put it in `Album/.env` as `N8N_API_KEY`.
-3. Start the app (`pnpm start` in `Album/`), and in another terminal run:
+   Open <http://localhost:5678>, create the owner account, then create an API key under **Settings → n8n API** and put it in `.env` as `N8N_API_KEY`.
+3. Start the app (`pnpm start`), and in another terminal run:
 
    ```bash
    node n8n/setup.mjs

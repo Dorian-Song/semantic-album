@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// Development only: the built app is served by the backend itself (src/infra/ingress/web.ts).
+// Development only: the built app is served by the backend itself (server/infra/ingress/web.ts).
 export default defineConfig({
   plugins: [react()],
   server: {

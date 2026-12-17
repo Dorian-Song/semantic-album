@@ -24,6 +24,7 @@
 }
 .banner p {
   max-width: 20em;
+  text-wrap: balance;
   color: var(--muted);
   font-size: 1.08rem;
   margin-top: 8px;

@@ -5,7 +5,7 @@
 //   node n8n/setup.mjs --share    also make read-only public links to both tables. Anyone with a link can read every
 //                                 description in the table, so use it with the demo library only.
 //
-// Reads and writes Album/.env. Before the first run: start n8n (docker compose up -d), create an API key there
+// Reads and writes .env in the repository root. Before the first run: start n8n (docker compose up -d), create an API key there
 // (Settings → n8n API) as N8N_API_KEY, and register at https://baserow.io. The script asks for the Baserow e-mail and
 // password once, to create the tables and an access token; only the token is saved.
 import { randomBytes } from 'node:crypto';
@@ -14,8 +14,8 @@ import readline from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { buildWorkflow, DELETE_PATH, TEXT_PATH, WORKFLOW_NAME } from './workflow.mjs';
 
-const ENV_FILE = new URL('../Album/.env', import.meta.url);
-if (!fs.existsSync(ENV_FILE)) throw new Error('Album/.env does not exist yet; run `pnpm start` in Album/ once');
+const ENV_FILE = new URL('../.env', import.meta.url);
+if (!fs.existsSync(ENV_FILE)) throw new Error('.env does not exist yet; run `pnpm start` once');
 process.loadEnvFile(ENV_FILE);
 const env = process.env;
 const share = process.argv.includes('--share');
@@ -106,7 +106,7 @@ for (const name of ['Description', 'Tags', 'Categories', 'Photo ID']) if (!field
 // ---------- n8n ----------
 
 const n8nUrl = (env.N8N_BASE_URL || 'http://localhost:5678').replace(/\/$/, '');
-if (!env.N8N_API_KEY) throw new Error('Set N8N_API_KEY in Album/.env (in n8n: Settings → n8n API)');
+if (!env.N8N_API_KEY) throw new Error('Set N8N_API_KEY in .env (in n8n: Settings → n8n API)');
 const n8n = (method, path, body) => request('n8n', method, `${n8nUrl}/api/v1${path}`, { 'X-N8N-API-KEY': env.N8N_API_KEY }, body);
 
 const existing = (await n8n('GET', `/workflows?limit=100&name=${encodeURIComponent(WORKFLOW_NAME)}`)).data.find((w) => w.name === WORKFLOW_NAME && !w.isArchived);
