@@ -1,0 +1,637 @@
+{
+  "name": "Album text",
+  "nodes": [
+    {
+      "id": "album-text-1",
+      "name": "Receive description",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "album-text",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "album-text",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "8hlTkGLb7nPaE3jF",
+          "name": "Album webhook secret"
+        }
+      }
+    },
+    {
+      "id": "album-text-2",
+      "name": "Check request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Checks and tidies one photo description sent by Semantic Album. Runs once for each item.\n// Input: the webhook body {photoId, description, tags}. Output: {valid: false, error} or the tidied text.\n// Only text arrives here; photos never leave the user's computer except for the AI description itself.\nconst body = $json.body ?? {};\nconst fail = (error) => ({ json: { valid: false, error } });\n\nif (typeof body.photoId !== 'string' || !/^[\\w-]{1,64}$/.test(body.photoId)) return fail('photoId must be an ID');\nif (typeof body.description !== 'string' || body.description.trim() === '') return fail('description must be text');\nif (body.description.length > 2000) return fail('description is longer than 2000 characters');\nif (body.tags !== undefined && !Array.isArray(body.tags)) return fail('tags must be a list');\n\nlet description = body.description.replace(/\\s+/g, ' ').trim();\ndescription = description.charAt(0).toUpperCase() + description.slice(1);\nif (!/[.!?\"')]$/.test(description)) description += '.';\n\nconst tidy = (tag) => tag.toLowerCase().replace(/[^\\p{L}\\p{N}\\s-]/gu, '').replace(/\\s+/g, ' ').trim();\nconst tags = [...new Set((body.tags ?? []).filter((t) => typeof t === 'string').map(tidy))].filter((t) => t && t.length <= 40).slice(0, 15);\n\nreturn { json: { valid: true, photoId: body.photoId, description, tags } };\n"
+      }
+    },
+    {
+      "id": "album-text-3",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Valid?",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "album-text-4",
+      "name": "Read category rules",
+      "type": "n8n-nodes-base.baserow",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        -100
+      ],
+      "parameters": {
+        "authentication": "databaseToken",
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": 1392318,
+        "returnAll": true,
+        "additionalOptions": {}
+      },
+      "credentials": {
+        "baserowTokenApi": {
+          "id": "nf03OCyGg7aHcEDN",
+          "name": "Album Baserow token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "album-text-5",
+      "name": "Apply category rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Sorts the photo into categories by the \"Category rules\" table in Baserow. Runs once for all items: each item is\n// one rule, {Category, Words}, where Words is a comma-separated list. A rule applies when one of its words, or its\n// plural, is in the description or the tags. Change the table and the next photo follows the new rules.\nconst photo = $('Check request').first().json;\nconst text = `${photo.description} ${photo.tags.join(' . ')}`.toLowerCase();\nconst escape = (word) => word.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&').replace(/\\s+/g, '\\\\s+');\nconst appears = (word) => new RegExp(`(?<![\\\\p{L}\\\\p{N}])${escape(word)}(s|es)?(?![\\\\p{L}\\\\p{N}])`, 'u').test(text);\n\nconst matching = $input\n  .all()\n  .map((item) => item.json)\n  .filter((rule) => rule.Category && (rule.Words ?? '').toLowerCase().split(',').map((w) => w.trim()).filter(Boolean).some(appears));\n\nreturn [{ json: { ...photo, categories: [...new Set(matching.map((r) => r.Category.trim()))], ruleIds: matching.map((r) => r.id) } }];\n"
+      }
+    },
+    {
+      "id": "album-text-6",
+      "name": "Find the photo record",
+      "type": "n8n-nodes-base.baserow",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        -100
+      ],
+      "parameters": {
+        "authentication": "databaseToken",
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": 1392319,
+        "returnAll": true,
+        "additionalOptions": {
+          "filters": {
+            "fields": [
+              {
+                "field": 13230149,
+                "operator": "equal",
+                "value": "={{ $json.photoId }}"
+              }
+            ]
+          }
+        }
+      },
+      "credentials": {
+        "baserowTokenApi": {
+          "id": "nf03OCyGg7aHcEDN",
+          "name": "Album Baserow token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "album-text-7",
+      "name": "Already there?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Already there?",
+              "leftValue": "={{ $json.id !== undefined }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "album-text-8",
+      "name": "Update the record",
+      "type": "n8n-nodes-base.baserow",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        -200
+      ],
+      "parameters": {
+        "authentication": "databaseToken",
+        "resource": "row",
+        "operation": "update",
+        "tableId": 1392319,
+        "rowId": "={{ $json.id }}",
+        "dataToSend": "defineBelow",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": 13230147,
+              "fieldValue": "={{ $('Apply category rules').first().json.description }}"
+            },
+            {
+              "fieldId": 13230148,
+              "fieldValue": "={{ $('Apply category rules').first().json.tags.join(', ') }}"
+            },
+            {
+              "fieldId": 13230150,
+              "fieldValue": "={{ $('Apply category rules').first().json.ruleIds }}"
+            },
+            {
+              "fieldId": 13230149,
+              "fieldValue": "={{ $('Apply category rules').first().json.photoId }}"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "baserowTokenApi": {
+          "id": "nf03OCyGg7aHcEDN",
+          "name": "Album Baserow token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "album-text-9",
+      "name": "Add a record",
+      "type": "n8n-nodes-base.baserow",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "authentication": "databaseToken",
+        "resource": "row",
+        "operation": "create",
+        "tableId": 1392319,
+        "dataToSend": "defineBelow",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": 13230147,
+              "fieldValue": "={{ $('Apply category rules').first().json.description }}"
+            },
+            {
+              "fieldId": 13230148,
+              "fieldValue": "={{ $('Apply category rules').first().json.tags.join(', ') }}"
+            },
+            {
+              "fieldId": 13230150,
+              "fieldValue": "={{ $('Apply category rules').first().json.ruleIds }}"
+            },
+            {
+              "fieldId": 13230149,
+              "fieldValue": "={{ $('Apply category rules').first().json.photoId }}"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "baserowTokenApi": {
+          "id": "nf03OCyGg7aHcEDN",
+          "name": "Album Baserow token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "album-text-10",
+      "name": "Return tidied text",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1760,
+        -100
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ photoId: $('Apply category rules').first().json.photoId, description: $('Apply category rules').first().json.description, tags: $('Apply category rules').first().json.tags, categories: $('Apply category rules').first().json.categories }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "album-text-11",
+      "name": "Reject invalid request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        120
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ message: $json.error }) }}",
+        "options": {
+          "responseCode": 422
+        }
+      }
+    },
+    {
+      "id": "album-text-12",
+      "name": "Photo was deleted",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        360
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "album-text/delete",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "album-text-delete",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "8hlTkGLb7nPaE3jF",
+          "name": "Album webhook secret"
+        }
+      }
+    },
+    {
+      "id": "album-text-13",
+      "name": "Find its record",
+      "type": "n8n-nodes-base.baserow",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        360
+      ],
+      "parameters": {
+        "authentication": "databaseToken",
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": 1392319,
+        "returnAll": true,
+        "additionalOptions": {
+          "filters": {
+            "fields": [
+              {
+                "field": 13230149,
+                "operator": "equal",
+                "value": "={{ $json.body.photoId }}"
+              }
+            ]
+          }
+        }
+      },
+      "credentials": {
+        "baserowTokenApi": {
+          "id": "nf03OCyGg7aHcEDN",
+          "name": "Album Baserow token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "album-text-14",
+      "name": "Has a record?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Has a record?",
+              "leftValue": "={{ $json.id !== undefined }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "album-text-15",
+      "name": "Delete the record",
+      "type": "n8n-nodes-base.baserow",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        280
+      ],
+      "parameters": {
+        "authentication": "databaseToken",
+        "resource": "row",
+        "operation": "delete",
+        "tableId": 1392319,
+        "rowId": "={{ $json.id }}"
+      },
+      "credentials": {
+        "baserowTokenApi": {
+          "id": "nf03OCyGg7aHcEDN",
+          "name": "Album Baserow token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "album-text-16",
+      "name": "Return deleted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        880,
+        280
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ deleted: $input.all().length }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "album-text-17",
+      "name": "Return nothing to delete",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        440
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ deleted: 0 }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Receive description": {
+      "main": [
+        [
+          {
+            "node": "Check request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check request": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Read category rules",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject invalid request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read category rules": {
+      "main": [
+        [
+          {
+            "node": "Apply category rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply category rules": {
+      "main": [
+        [
+          {
+            "node": "Find the photo record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the photo record": {
+      "main": [
+        [
+          {
+            "node": "Already there?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already there?": {
+      "main": [
+        [
+          {
+            "node": "Update the record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Add a record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update the record": {
+      "main": [
+        [
+          {
+            "node": "Return tidied text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add a record": {
+      "main": [
+        [
+          {
+            "node": "Return tidied text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Photo was deleted": {
+      "main": [
+        [
+          {
+            "node": "Find its record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find its record": {
+      "main": [
+        [
+          {
+            "node": "Has a record?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has a record?": {
+      "main": [
+        [
+          {
+            "node": "Delete the record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return nothing to delete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete the record": {
+      "main": [
+        [
+          {
+            "node": "Return deleted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

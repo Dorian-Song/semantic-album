@@ -89,6 +89,9 @@ async function setUpBaserow() {
   if (share) {
     for (const table of [photos, rules]) {
       const [view] = (await api('GET', `/database/views/table/${table.id}/`)).filter((v) => v.type === 'grid');
+      // A public view shows only the columns marked visible in it, and none are by default.
+      const columns = await api('GET', `/database/fields/table/${table.id}/`);
+      await api('PATCH', `/database/views/${view.id}/field-options/`, { field_options: Object.fromEntries(columns.map((c) => [c.id, { hidden: false }])) });
       const shared = await api('PATCH', `/database/views/${view.id}/`, { public: true });
       console.log(`Baserow: anyone can read "${table.name}" at ${baserowWeb}/public/grid/${shared.slug}`);
     }
