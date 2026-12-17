@@ -76,7 +76,7 @@ export function PrivacySummary({ settings }: { settings: Settings }) {
         <li>
           <Icon name="workflow" size={18} />
           <span>
-            <strong>n8n</strong> {settings.n8n.webhookUrl ? 'gets text and tags, never photos.' : 'is not connected.'}
+            <strong>n8n and Baserow</strong> {settings.n8n.webhookUrl ? 'get AI descriptions and tags, never photos.' : 'are not connected.'}
           </span>
         </li>
         <li>

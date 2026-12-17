@@ -5,7 +5,9 @@ import { listAlbums } from '../api/albums';
 import { thumbnailUrl } from '../api/photos';
 import { getFacets, searchByImage, searchPhotos, type ImageSearchScope, type SearchMode, type SearchParams } from '../api/search';
 import { getSettings } from '../api/settings';
+import { CategoryFilter } from '../components/common/CategoryFilter';
 import { Icon } from '../components/common/Icon';
+import { Menu } from '../components/common/Menu';
 import { Callout, EmptyState, ErrorState, Loading } from '../components/common/states';
 import { getImageQuery } from '../hooks/imageQuery';
 import { setSearchContext } from '../hooks/searchContext';
@@ -44,6 +46,7 @@ export function SearchResultsPage() {
   const takenTo = params.get('to') ?? '';
   const camera = params.get('camera') ?? '';
   const kind = params.get('kind') ?? '';
+  const category = params.get('category') ?? '';
   // Search by image: the URL carries a token, the file itself is held in memory by the search bar.
   const imageToken = params.get('image');
   const imageFile = getImageQuery(imageToken);
@@ -56,6 +59,7 @@ export function SearchResultsPage() {
     ...(takenTo ? { takenTo } : {}),
     ...(camera ? { camera } : {}),
     ...(kind ? { kind } : {}),
+    ...(category ? { category } : {}),
   };
   const results = useInfiniteQuery({
     queryKey: ['search', request],
@@ -71,6 +75,7 @@ export function SearchResultsPage() {
     ...(takenTo ? { takenTo } : {}),
     ...(camera ? { camera } : {}),
     ...(kind ? { kind } : {}),
+    ...(category ? { category } : {}),
   };
   const imageResults = useQuery({
     queryKey: ['image-search', imageToken, imageScope],
@@ -109,9 +114,11 @@ export function SearchResultsPage() {
   const hasDates = (f?.taken.withDate ?? 0) > 0;
   const hasCameras = (f?.cameras.length ?? 0) > 0;
   const hasKinds = (f?.kinds.length ?? 0) > 1;
+  const hasCategories = (f?.categories.length ?? 0) > 0 || category !== '';
 
   return (
     <>
+      <title>{`${q ? `${q} · ` : ''}Search · Semantic Album`}</title>
       <header className="page-title">
         <h1 className="display-title">{imageToken ? 'Similar photos' : q ? 'Search results' : 'Search'}</h1>
         <p className="muted">Find the moments that matter.</p>
@@ -131,11 +138,15 @@ export function SearchResultsPage() {
                 </button>
               </span>
             ))}
-            <details className="menu">
-              <summary className="btn btn-ghost btn-small">
-                <Icon name="plus" size={16} /> {selectedAlbums.length ? 'Add albums' : 'Choose albums'} <Icon name="chevronDown" size={16} />
-              </summary>
-              <div className="menu-list scope-list">
+            <Menu
+              className="btn btn-ghost btn-small"
+              panelClass="scope-list"
+              summary={
+                <>
+                  <Icon name="plus" size={16} /> {selectedAlbums.length ? 'Add albums' : 'Choose albums'} <Icon name="chevronDown" size={16} />
+                </>
+              }
+            >
                 <label>
                   <input type="checkbox" checked={albumIds.length === 0} onChange={() => update('albums', null)} />
                   All albums
@@ -147,8 +158,7 @@ export function SearchResultsPage() {
                     {a.name}
                   </label>
                 ))}
-              </div>
-            </details>
+            </Menu>
           </div>
         </div>
 
@@ -169,8 +179,9 @@ export function SearchResultsPage() {
         )}
       </div>
 
-      {(hasDates || hasCameras || hasKinds) && (
-        <div className="filters" aria-label="Filters">
+      {(hasDates || hasCameras || hasKinds || hasCategories) && (
+        <div className="filters" role="group" aria-label="Filters">
+          <CategoryFilter value={category} onChange={(c) => update('category', c)} />
           {hasKinds && (
             <label>
               Type
@@ -286,7 +297,7 @@ export function SearchResultsPage() {
         {items.map((p) => (
           <li key={p.id} className="result-card">
             <Link to={`/photos/${p.id}?from=search`} className="result-thumb">
-              <img src={thumbnailUrl(p.id)} alt={p.filename} loading="lazy" />
+              <img src={thumbnailUrl(p.id)} alt={p.caption ?? p.filename} loading="lazy" />
               <span className="result-albums">
                 {p.albums.slice(0, 3).map((a) => (
                   <span key={a.id} className="result-album">

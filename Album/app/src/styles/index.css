@@ -1,0 +1,13 @@
+/* Shared styles first, then one file per area of the app. A later file may refine an earlier one. */
+@import './tokens.css';
+@import './base.css';
+@import './controls.css';
+@import './dialogs.css';
+@import './layout.css';
+@import './progress.css';
+@import './home.css';
+@import './albums.css';
+@import './photos.css';
+@import './detail.css';
+@import './search.css';
+@import './settings.css';

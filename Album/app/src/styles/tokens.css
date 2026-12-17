@@ -18,9 +18,16 @@
   --green-soft: #e6f3ec;
   --danger: #c0362c;
   --danger-soft: #fdecea;
+  /* Filled buttons, under white text. */
+  --fill-green: #1f6f4a;
+  --fill-green-hover: #175a3b;
+  --fill-accent: #2563eb;
+  --fill-accent-hover: #1d4ed8;
+  --fill-danger: #c0362c;
+  --fill-danger-hover: #a52c23;
   --warn: #a15c07;
   --warn-soft: #fff6e3;
-  --ok: #15803d;
+  --ok: #166534;
 
   --radius-lg: 16px;
   --radius: 12px;
@@ -28,6 +35,11 @@
   --shadow-sm: 0 1px 2px rgb(16 24 40 / 5%);
   --shadow: 0 1px 2px rgb(16 24 40 / 5%), 0 6px 20px rgb(16 24 40 / 6%);
   --shadow-lg: 0 20px 50px rgb(16 24 40 / 18%);
+
+  --topbar-h: 74px;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --shadow-photo: 0 1px 2px rgb(16 24 40 / 8%), 0 10px 28px rgb(16 24 40 / 12%);
+  --shadow-photo-hover: 0 2px 4px rgb(16 24 40 / 8%), 0 18px 40px rgb(16 24 40 / 20%);
 
   --font: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-display: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
@@ -56,6 +68,12 @@
   --green-soft: #15291f;
   --danger: #ef6b5f;
   --danger-soft: #3a1c1a;
+  --fill-green: #237a50;
+  --fill-green-hover: #1d6944;
+  --fill-accent: #2f66d6;
+  --fill-accent-hover: #2a5cc2;
+  --fill-danger: #c2463b;
+  --fill-danger-hover: #ab3b31;
   --warn: #e0a24a;
   --warn-soft: #33270f;
   --ok: #4ade80;

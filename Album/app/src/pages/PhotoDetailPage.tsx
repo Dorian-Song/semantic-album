@@ -5,6 +5,7 @@ import { listAlbums } from '../api/albums';
 import { displayUrl, getPhoto, getPhotoContext, originalUrl, thumbnailUrl } from '../api/photos';
 import type { AlbumRef, PhotoDetail } from '../api/types';
 import { Icon } from '../components/common/Icon';
+import { Menu } from '../components/common/Menu';
 import { ErrorState, Loading } from '../components/common/states';
 import { AddToAlbumDialog, DeletePhotoDialog, EditDescriptionDialog, MovePhotoDialog, RemoveFromAlbumDialog } from '../components/dialogs/PhotoDialogs';
 import { DescriptionBlock } from '../components/photos/DescriptionBlock';
@@ -120,12 +121,13 @@ export function PhotoDetailPage() {
   const p = photo.data;
   const close = () => setDialog(null);
   const counter = context.data ? `${(context.data.index + 1).toLocaleString()} of ${context.data.total.toLocaleString()}` : undefined;
-  const backLabel = fromSearch ? 'search results' : albumCtx ? (ctxAlbum?.name ?? 'album') : 'All Photos';
+  const backLabel = fromSearch ? (search.href.startsWith('/photos') ? 'All Photos' : 'search results') : albumCtx ? (ctxAlbum?.name ?? 'album') : 'All Photos';
   const moveFrom = ctxAlbum ?? (p.albums.length === 1 ? p.albums[0] : undefined);
   const mp = megapixels(p);
 
   return (
     <div className="detail">
+      <title>{`${p.filename} · Semantic Album`}</title>
       <div className="detail-main">
         <div className="detail-top">
           <div>
@@ -176,7 +178,7 @@ export function PhotoDetailPage() {
               {context.data.window.map((w) => (
                 <li key={w.id}>
                   <Link to={hrefFor(w.id)} aria-current={w.id === p.id ? 'true' : undefined} replace>
-                    <img src={thumbnailUrl(w.id)} alt={w.filename} loading="lazy" />
+                    <img src={thumbnailUrl(w.id)} alt={w.caption ?? w.filename} loading="lazy" />
                   </Link>
                 </li>
               ))}
@@ -235,18 +237,20 @@ export function PhotoDetailPage() {
                 <Icon name="arrowRight" size={16} /> Move to album
               </button>
             ) : (
-              <details className="menu">
-                <summary className="btn btn-soft btn-small">
-                  <Icon name="arrowRight" size={16} /> Move to album
-                </summary>
-                <div className="menu-list" role="menu">
-                  {p.albums.map((a) => (
-                    <button key={a.id} type="button" role="menuitem" onClick={() => setDialog({ kind: 'move', from: a })}>
-                      Move out of {a.name}
-                    </button>
-                  ))}
-                </div>
-              </details>
+              <Menu
+                className="btn btn-soft btn-small"
+                summary={
+                  <>
+                    <Icon name="arrowRight" size={16} /> Move to album
+                  </>
+                }
+              >
+                {p.albums.map((a) => (
+                  <button key={a.id} type="button" onClick={() => setDialog({ kind: 'move', from: a })}>
+                    Move out of {a.name}
+                  </button>
+                ))}
+              </Menu>
             )}
           </div>
         </section>

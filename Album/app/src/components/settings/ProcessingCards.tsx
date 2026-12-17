@@ -73,7 +73,7 @@ const STAGES: { key: 'import' | TaskKind; label: string }[] = [
   { key: 'import', label: 'Import' },
   { key: 'caption', label: 'Descriptions' },
   { key: 'embedding', label: 'Image index' },
-  { key: 'enrichment', label: 'n8n' },
+  { key: 'enrichment', label: 'Categories' },
   { key: 'text_embedding', label: 'Text index' },
 ];
 
@@ -97,7 +97,7 @@ export function ImportHistoryCard() {
       {history.isPending && <Loading />}
       {history.data?.length === 0 && <p className="muted">No imports yet.</p>}
       {history.data && history.data.length > 0 && (
-        <div className="table-scroll">
+        <div className="table-scroll" tabIndex={0} role="group" aria-label="Import history table">
           <table className="history-table">
             <thead>
               <tr>

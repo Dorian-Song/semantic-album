@@ -140,7 +140,7 @@ export function DeletePhotoDialog({ photoIds, onClose, onDone }: { photoIds: str
         onDone?.();
       }}
     >
-      <p>This removes the photo from every album and from Album's storage.</p>
+      <p>This removes the photo from every album and from Semantic Album’s storage.</p>
     </ConfirmDialog>
   );
 }
@@ -173,7 +173,7 @@ export function EditDescriptionDialog({ photo, onClose }: { photo: PhotoDetail; 
       >
         <label className="field">
           <span>Description</span>
-          <textarea autoFocus rows={5} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea data-autofocus rows={5} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} />
         </label>
         <p className="dialog-note">Your text is kept when AI descriptions are generated again.</p>
         {ai && photo.description?.manual && (

@@ -18,9 +18,11 @@ export interface PhotoSummary {
   width: number | null;
   height: number | null;
   takenAt: string | null;
+  /** The start of the description. */
+  caption: string | null;
 }
 
-export interface PhotoDetail extends PhotoSummary {
+export interface PhotoDetail extends Omit<PhotoSummary, 'caption'> {
   format: string;
   mime: string;
   byteSize: number;
@@ -33,7 +35,7 @@ export interface PhotoDetail extends PhotoSummary {
     tags: string[];
     provider: string | null;
     model: string | null;
-    enrichment: { categories: string[]; keywords: string[]; rowId: number; storedAt: string } | null;
+    categories: string[];
     objects: string[];
     text: string | null;
     kind: string | null;

@@ -1,0 +1,91 @@
+/* photo tiles: fade in row by row, lift on hover */
+.photo-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 14px;
+}
+.photo-card {
+  position: relative;
+  aspect-ratio: 5 / 4;
+  overflow: hidden;
+  background: var(--sidebar);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out);
+  animation: fade-up 0.5s var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+.photo-link,
+.photo-link img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.photo-link img {
+  object-fit: cover;
+  transition: transform 0.7s var(--ease-out), filter 0.2s;
+}
+.photo-link:hover img {
+  transform: scale(1.06);
+}
+.photo-card.is-selected {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+.photo-card.is-selected img {
+  filter: brightness(0.92);
+}
+.photo-check {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  padding: 5px;
+  border-radius: 7px;
+  box-shadow: var(--shadow-sm);
+  opacity: 0;
+  transition: opacity 0.15s;
+  background: rgb(255 255 255 / 70%);
+  backdrop-filter: blur(8px);
+}
+.photo-card:hover .photo-check,
+.photo-card.is-selected .photo-check,
+.photo-check:focus-within {
+  opacity: 1;
+}
+.photo-check input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.selection-bar {
+  position: sticky;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  background: var(--accent-soft);
+  border-radius: var(--radius);
+  top: var(--topbar-h);
+}
+.photo-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-photo-hover);
+}
+
+/* Narrower windows. */
+@media (max-width: 860px) {
+  .selection-bar {
+    top: 0;
+  }
+  .photo-grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
+}

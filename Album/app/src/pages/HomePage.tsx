@@ -24,7 +24,7 @@ function Banner({ photoIds, onHide }: { photoIds: string[]; onHide: () => void }
     <section className="banner" aria-labelledby="welcome-title">
       {photoIds[1] && <img className="banner-ambient" src={thumbnailUrl(photoIds[1])} alt="" aria-hidden="true" />}
       <div className="banner-text">
-        <h1 id="welcome-title">Welcome to Album</h1>
+        <h1 id="welcome-title">Welcome to Semantic Album</h1>
         <p>A simple home for your most meaningful moments.</p>
       </div>
       {photoIds.length > 0 && (
@@ -66,6 +66,7 @@ export function HomePage() {
 
   return (
     <>
+      <title>Semantic Album</title>
       {bannerHidden ? <h1 className="visually-hidden">Home</h1> : <Banner photoIds={photoIds} onHide={hideBanner} />}
 
       <section className="section">

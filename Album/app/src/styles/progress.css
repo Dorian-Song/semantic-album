@@ -1,0 +1,104 @@
+.progress-panel {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  width: min(370px, calc(100vw - 44px));
+  max-height: 72vh;
+  overflow-y: auto;
+  z-index: 30;
+}
+.progress-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.job-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  padding: 14px 16px;
+  margin-top: 10px;
+  animation: pop 0.16s ease-out;
+}
+.job-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.job-source {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.job-counts {
+  margin-top: 6px;
+  font-size: 0.86rem;
+}
+.job-reselect p {
+  font-size: 0.9rem;
+  margin: 8px 0;
+}
+.job-problems {
+  font-size: 0.85rem;
+  padding-left: 18px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.job-card details summary {
+  font-size: 0.86rem;
+  cursor: pointer;
+  color: var(--accent-strong);
+  margin-top: 6px;
+}
+.job-processing {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+.job-stage-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.bar {
+  height: 8px;
+  border-radius: 99px;
+  background: #e9eef4;
+  overflow: hidden;
+}
+.bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.5s ease;
+}
+.bar-thin {
+  height: 5px;
+}
+.bar-import > span {
+  background: linear-gradient(90deg, #3b82f6, #2563eb);
+}
+.bar-caption > span {
+  background: linear-gradient(90deg, #34b67a, #1f8a5a);
+}
+.bar-embedding > span {
+  background: linear-gradient(90deg, #60a5fa, #2563eb);
+}
+.bar-enrichment > span {
+  background: linear-gradient(90deg, #f0a24a, #e07b1a);
+}
+.bar-text_embedding > span {
+  background: linear-gradient(90deg, #a78bfa, #7c3aed);
+}

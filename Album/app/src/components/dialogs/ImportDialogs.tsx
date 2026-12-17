@@ -9,7 +9,6 @@ import { Icon } from '../common/Icon';
 import { Callout, FormError } from '../common/states';
 import { AlbumPicker, type AlbumChoice } from './AlbumPicker';
 import { FolderBrowserDialog } from './FolderBrowserDialog';
-import { chooseFolderClassic } from '../../hooks/legacyFolderBrowser';
 
 export const IMAGE_ACCEPT = 'image/*,.heic,.heif,.hif,.avif';
 
@@ -97,7 +96,7 @@ export function ImportPhotosDialog({ album, onClose }: { album?: { id: string; n
             <AlbumPicker value={choice} onChange={setChoice} newNameDefault={rootFolderName(files) ?? ''} />
           </>
         )}
-        <p className="dialog-note">Album keeps its own copy of each photo. Photos already in the album are skipped.</p>
+        <p className="dialog-note">Semantic Album keeps its own copy of each photo. Photos already in the album are skipped.</p>
         <FormError error={error} />
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={onClose}>
@@ -142,9 +141,6 @@ export function ImportFolderDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<unknown>(null);
 
   const pathLabelId = useId();
-  const browseRef = useRef<HTMLButtonElement>(null);
-  // autoFocus fires before Dialog calls showModal(), which then focuses its Close button; focus Browse… afterwards instead.
-  useEffect(() => browseRef.current?.focus(), []);
   const folderName = basename(path);
   const suggestion = useQuery({ queryKey: ['albumNameSuggestion', folderName], queryFn: () => suggestAlbumName(folderName), enabled: folderName !== '' });
 
@@ -184,28 +180,11 @@ export function ImportFolderDialog({ onClose }: { onClose: () => void }) {
                 {path ? <PathText path={path} /> : 'No folder chosen yet'}
               </p>
             </div>
-            <button type="button" ref={browseRef} className="btn" onClick={() => setBrowsing(true)}>
+            <button type="button" data-autofocus className="btn" onClick={() => setBrowsing(true)}>
               <Icon name="folder" size={16} /> {path ? 'Change…' : 'Browse…'}
             </button>
           </div>
-          <p className="dialog-note">Album imports JPEG, PNG, WebP, GIF, BMP, TIFF, HEIC/HEIF and AVIF, recognised by their content. Other files are skipped. Subfolders are included.</p>
-          <p className="dialog-note small">
-            <button
-              type="button"
-              className="link-btn"
-              onClick={async () => {
-                try {
-                  const chosen = await chooseFolderClassic(path || undefined);
-                  if (chosen) setPath(chosen);
-                } catch (err) {
-                  setError(err);
-                }
-              }}
-            >
-              Use the classic folder browser
-            </button>{' '}
-            (hand-written version, for comparison)
-          </p>
+          <p className="dialog-note">Semantic Album imports JPEG, PNG, WebP, GIF, BMP, TIFF, HEIC/HEIF and AVIF, recognised by their content. Other files are skipped. Subfolders are included.</p>
           {mode === 'new' && folderName && suggestion.data && suggestion.data !== folderName && (
             <Callout title={`An album named “${folderName}” already exists.`}>
               <p>The new album will be called “{suggestion.data}”. You can rename it later.</p>

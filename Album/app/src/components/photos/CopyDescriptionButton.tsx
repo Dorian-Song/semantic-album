@@ -35,7 +35,7 @@ export function CopyDescriptionButton({ text }: { text: string }) {
       {failed && (
         <Dialog title="Couldn’t copy the description" onClose={() => setFailed(false)}>
           <div className="dialog-body">
-            <p>The browser did not allow Album to use the clipboard. Select the description and copy it with Ctrl+C instead.</p>
+            <p>The browser did not allow Semantic Album to use the clipboard. Select the description and copy it with Ctrl+C instead.</p>
           </div>
           <div className="dialog-actions">
             <button type="button" className="btn btn-primary" onClick={() => setFailed(false)}>

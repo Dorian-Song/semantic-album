@@ -20,7 +20,7 @@ export function PhotoGrid({ photos, hrefFor, selected, onToggle }: Props) {
           // --i staggers the fade-in of the first rows; later pages appear at once.
           <li key={p.id} className={isSelected ? 'photo-card is-selected' : 'photo-card'} style={{ '--i': Math.min(i, 20) } as CSSProperties}>
             <Link to={hrefFor(p.id)} className="photo-link">
-              <img src={thumbnailUrl(p.id)} alt={p.filename} loading="lazy" />
+              <img src={thumbnailUrl(p.id)} alt={p.caption ?? p.filename} loading="lazy" />
             </Link>
             {onToggle && (
               <label className="photo-check">

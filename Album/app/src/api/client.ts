@@ -42,7 +42,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
       await new Promise((r) => setTimeout(r, 500));
       res = await fetch(path, init);
     } catch {
-      throw new ApiError(0, 'network_error', 'Album is not responding. Is the backend running?');
+      throw new ApiError(0, 'network_error', 'Semantic Album is not responding. Is the backend running?');
     }
   }
   if (res.status === 204) return undefined as T;

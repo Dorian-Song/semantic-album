@@ -9,6 +9,7 @@ export function AlbumsPage() {
   const albums = useQuery({ queryKey: ['albums'], queryFn: listAlbums });
   return (
     <>
+      <title>Albums · Semantic Album</title>
       <header className="page-title">
         <h1 className="display-title">Albums</h1>
         <p className="muted">{albums.data ? `${albums.data.length} album${albums.data.length === 1 ? '' : 's'}` : 'Your collections.'}</p>

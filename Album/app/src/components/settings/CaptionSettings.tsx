@@ -51,11 +51,9 @@ export function CaptionSettings({ settings }: { settings: Settings }) {
   const [draft, setDraft] = useState({
     captionsEnabled: settings.captionsEnabled,
     dsModel: settings.deepseek.model,
-    dsBaseUrl: settings.deepseek.baseUrl,
     dsKey: undefined as string | undefined,
     oaEnabled: settings.openai.fallbackEnabled,
     oaModel: settings.openai.model ?? '',
-    oaBaseUrl: settings.openai.baseUrl,
     oaKey: undefined as string | undefined,
     concurrency: settings.captionConcurrency,
   });
@@ -77,11 +75,10 @@ export function CaptionSettings({ settings }: { settings: Settings }) {
   const submit = () =>
     save.mutate({
       captionsEnabled: draft.captionsEnabled,
-      deepseek: { model: draft.dsModel, baseUrl: draft.dsBaseUrl, ...(draft.dsKey !== undefined ? { apiKey: draft.dsKey } : {}) },
+      deepseek: { model: draft.dsModel, ...(draft.dsKey !== undefined ? { apiKey: draft.dsKey } : {}) },
       openai: {
         fallbackEnabled: draft.oaEnabled,
         model: draft.oaModel.trim() || null,
-        baseUrl: draft.oaBaseUrl,
         ...(draft.oaKey !== undefined ? { apiKey: draft.oaKey } : {}),
       },
       captionConcurrency: draft.concurrency,
@@ -136,9 +133,6 @@ export function CaptionSettings({ settings }: { settings: Settings }) {
           <FormRow label="Model" htmlFor="ds-model">
             <input id="ds-model" value={draft.dsModel} onChange={(e) => set('dsModel', e.target.value)} spellCheck={false} />
           </FormRow>
-          <FormRow label="Base URL" htmlFor="ds-url">
-            <input id="ds-url" value={draft.dsBaseUrl} onChange={(e) => set('dsBaseUrl', e.target.value)} spellCheck={false} />
-          </FormRow>
           <TestButton provider="deepseek" disabled={!settings.deepseek.apiKey.saved} />
         </fieldset>
 
@@ -163,9 +157,6 @@ export function CaptionSettings({ settings }: { settings: Settings }) {
               </FormRow>
               <FormRow label="Model" htmlFor="oa-model">
                 <input id="oa-model" value={draft.oaModel} onChange={(e) => set('oaModel', e.target.value)} spellCheck={false} />
-              </FormRow>
-              <FormRow label="Base URL" htmlFor="oa-url">
-                <input id="oa-url" value={draft.oaBaseUrl} onChange={(e) => set('oaBaseUrl', e.target.value)} spellCheck={false} />
               </FormRow>
               {oaIncomplete && <p className="form-hint">The fallback needs both an API key and a model.</p>}
               <TestButton provider="openai" disabled={!settings.openai.apiKey.saved || !settings.openai.model} />

@@ -6,10 +6,12 @@ export const getOutdatedDescriptions = () => api<{ outdatedDescriptions: number 
 export const refreshOutdatedDescriptions = () => api<{ queued: number }>('/api/processing/caption/refresh-outdated', { method: 'POST' });
 export const retryFailed = (kind: TaskKind) => api<{ requeued: number }>(`/api/processing/${kind}/retry-failed`, { method: 'POST' });
 
+export const reapplyRules = () => api<{ queued: number }>('/api/processing/enrichment/reapply-rules', { method: 'POST' });
+
 export const KIND_LABELS: Record<TaskKind, string> = {
   caption: 'Descriptions',
   embedding: 'Image index',
-  enrichment: 'n8n enrichment',
+  enrichment: 'Categories',
   text_embedding: 'Text index',
 };
 

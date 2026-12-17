@@ -84,3 +84,19 @@ This log records where the design differs from the original project plan (13 Sep
 - **Answers cut off at the output limit** (walls of repeated logos) are retried once with a compact instruction instead of failing.
 - **Not done:** a reranker (Qwen3-VL-Reranker would not fit next to the embedding model in 8 GB), query rewriting by an LLM (adds a cloud call and a second of latency to every search), and a controlled vocabulary or synonym list (it would fit COCO's 80 categories and nothing else). Meaning remains weakest on small objects (wine glass, handbag: 5–7 of 10); Both compensates (9–10 of 10).
 - Search p95 rose from about 63 ms to about 90 ms with the second vector scan, well within the target.
+
+## 2026-12-17 — Consolidation before the final submission
+
+Ten weekly versions had each added a platform. The final version keeps what the product needs and removes the rest; the Git history has every earlier version.
+
+- **Removed:** the Operaton review process, the Make e-mail notifications, the Baserow application and one-way copy, the n8n health check, the HTTPS gateway, the read-only replica, API keys with a viewer role, the audit log, the hand-written folder browser, and the first prototype.
+- **No gateway and no keys.** The app has one user on one computer. Two copies of a program reading the same database on the same machine add no capacity, and a key that a proxy adds to every request protects nothing. Instead the backend serves the web app itself, listens on 127.0.0.1, and refuses requests from other websites.
+- **One low-code flow instead of five.** Category rules used to be a list inside a code step in n8n, and Baserow was a copy nobody read back. Now the rules are a Baserow table, so low-code holds something that people change and the app depends on. This replaces the entry "Where the low-code/code boundary falls" for what n8n does; orchestration still stays in the backend.
+- **Baserow's cloud instead of a local container**, so that the tables can be opened from a link. Only descriptions and tags of the demo library go there.
+- **Official API addresses only.** The addresses of DeepSeek and OpenAI are fixed in the code and can no longer be changed in Settings.
+
+## 2026-12-17 — Long images are described in pieces
+
+**Problem:** a phone's scrolling screenshot becomes unreadable when the model shrinks it to about one megapixel.
+**Decision:** from a shape of 3:1 and 2,400 pixels, cut the original into pieces up to 1.6 times as long as wide, with 12% overlap and at most ten pieces. Describe each, then ask once more, with text only, for a description of the whole. Text read from the pieces is joined in code, without the lines the overlap repeats, because a model asked to merge long text tends to shorten it.
+**Cost:** a long image takes up to eleven requests instead of one.

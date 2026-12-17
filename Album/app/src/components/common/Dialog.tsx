@@ -11,7 +11,7 @@ interface Props {
 
 /**
  * Modal built on the native <dialog>: focus is trapped, Escape closes, and focus returns to the opener.
- * Mount it only while open; it opens itself on mount.
+ * Mount it only while open; it opens itself on mount and focuses the element marked `data-autofocus`, if any.
  */
 export function Dialog({ title, onClose, children, wide }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -19,7 +19,10 @@ export function Dialog({ title, onClose, children, wide }: Props) {
 
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal(); // focuses the first button, Close, unless told otherwise
+      dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+    }
     return () => dialog?.close();
   }, []);
 

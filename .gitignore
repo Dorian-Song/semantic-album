@@ -1,14 +1,14 @@
 node_modules/
 dist/
-.run/
 data/
+data-demo/
 .env
-automation/n8n/.env
 *.sqlite
 *.sqlite-*
+*.log
 models/
 datasets/
 .venv/
-data-demo/
+.run/
 # Reports and screenshots with the Unsplash demo photos; the dataset may not be redistributed.
 coursework/

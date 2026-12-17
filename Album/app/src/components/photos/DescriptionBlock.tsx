@@ -61,14 +61,14 @@ export function DescriptionBlock({ photo, onEdit }: { photo: PhotoDetail; onEdit
           <span className="meta-label">Visible</span> {d.objects.join(', ')}
         </p>
       )}
-      {d?.enrichment && d.enrichment.categories.length > 0 && (
+      {d && d.categories.length > 0 && (
         <p className="muted small">
-          <span className="meta-label">n8n categories</span> {d.enrichment.categories.join(', ')}
+          <span className="meta-label">Categories</span> {d.categories.join(', ')}
         </p>
       )}
       {photo.processing.enrichment?.state === 'failed' && (
         <p className="muted small" role="status">
-          n8n enrichment failed: {photo.processing.enrichment.error ?? 'unknown error'}
+          Categories could not be assigned: {photo.processing.enrichment.error ?? 'unknown error'}
         </p>
       )}
       {busy && (

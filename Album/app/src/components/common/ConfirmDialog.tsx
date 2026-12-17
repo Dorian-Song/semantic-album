@@ -34,7 +34,7 @@ export function ConfirmDialog({ title, confirmLabel, danger, onConfirm, onClose,
         <div className="dialog-body">{children}</div>
         <FormError error={error} />
         <div className="dialog-actions">
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" data-autofocus className="btn" onClick={onClose}>
             Cancel
           </button>
           <button type="submit" className={danger ? 'btn btn-danger' : 'btn btn-primary'} disabled={busy}>

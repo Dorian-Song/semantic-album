@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { getAlbum, getAlbumProcessing, listAlbumPhotos } from '../api/albums';
 import { thumbnailUrl } from '../api/photos';
 import { Icon } from '../components/common/Icon';
+import { Menu } from '../components/common/Menu';
 import { EmptyState, ErrorState, Loading } from '../components/common/states';
 import { DeleteAlbumDialog, RenameAlbumDialog } from '../components/dialogs/AlbumDialogs';
 import { ExportDialog } from '../components/dialogs/ExportDialog';
@@ -33,7 +34,6 @@ function Stage({ label, done, total }: { label: string; done: number; total: num
 export function AlbumPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const menu = useRef<HTMLDetailsElement>(null);
   const album = useQuery({ queryKey: ['album', id], queryFn: () => getAlbum(id) });
   const pages = usePhotoPages(['albumPhotos', id], (offset, limit) => listAlbumPhotos(id, offset, limit));
   const processing = useQuery({
@@ -47,10 +47,6 @@ export function AlbumPage() {
   const { selected, toggle, clear, setAll } = useSelection();
   const [dialog, setDialog] = useState<AlbumDialog>(null);
   const close = () => setDialog(null);
-  const openFromMenu = (d: AlbumDialog) => {
-    menu.current?.removeAttribute('open');
-    setDialog(d);
-  };
 
   if (album.isPending) return <Loading />;
   if (album.isError) {
@@ -70,6 +66,7 @@ export function AlbumPage() {
 
   return (
     <>
+      <title>{`${a.name} · Semantic Album`}</title>
       <div className="page-bar">
         <nav className="breadcrumb" aria-label="Breadcrumb">
           <Link to="/albums" aria-label="Back to albums" className="icon-btn">
@@ -83,22 +80,17 @@ export function AlbumPage() {
           <button type="button" className="btn btn-soft" onClick={() => setDialog('import')}>
             <Icon name="upload" /> Import to {a.name}
           </button>
-          <details className="menu" ref={menu}>
-            <summary className="btn icon-only" aria-label="Album actions">
-              <Icon name="more" />
-            </summary>
-            <div className="menu-list" role="menu">
-              <button type="button" role="menuitem" onClick={() => openFromMenu('rename')}>
-                <Icon name="pencil" size={16} /> Rename album
-              </button>
-              <button type="button" role="menuitem" disabled={a.photoCount === 0} onClick={() => openFromMenu('export')}>
-                <Icon name="export" size={16} /> Export album
-              </button>
-              <button type="button" role="menuitem" className="danger" onClick={() => openFromMenu('delete')}>
-                <Icon name="trash" size={16} /> Delete album
-              </button>
-            </div>
-          </details>
+          <Menu label="Album actions" className="btn icon-only" summary={<Icon name="more" />}>
+            <button type="button" onClick={() => setDialog('rename')}>
+              <Icon name="pencil" size={16} /> Rename album
+            </button>
+            <button type="button" disabled={a.photoCount === 0} onClick={() => setDialog('export')}>
+              <Icon name="export" size={16} /> Export album
+            </button>
+            <button type="button" className="danger" onClick={() => setDialog('delete')}>
+              <Icon name="trash" size={16} /> Delete album
+            </button>
+          </Menu>
         </div>
       </div>
 

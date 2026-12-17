@@ -83,7 +83,7 @@ function JobCard({ job, kinds, uploading, onDismiss }: { job: ImportJob; kinds: 
   return (
     <li className="job-card">
       <div className="job-head">
-        <strong>{title}</strong>
+        <strong role="status">{title}</strong>
         {terminal ? (
           <button type="button" className="icon-btn" aria-label="Dismiss" onClick={onDismiss}>
             <Icon name="x" size={16} />
@@ -186,7 +186,7 @@ export function ImportProgressPanel() {
   const visible = (jobs.data ?? []).filter((j) => !dismissed.has(j.id));
   if (visible.length === 0) return null;
   return (
-    <section className="progress-panel" aria-label="Imports" aria-live="polite">
+    <section className="progress-panel" aria-label="Imports">
       <ul>
         {visible.map((job) => (
           <JobCard key={job.id} job={job} kinds={kinds} uploading={uploading.has(job.id)} onDismiss={() => setDismissed((d) => new Set(d).add(job.id))} />

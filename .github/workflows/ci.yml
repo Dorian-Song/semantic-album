@@ -1,7 +1,6 @@
 name: CI
 
-# Every push and pull request: install from the lockfile, typecheck backend and web app, build the web app,
-# then start a primary and a read-only replica on an empty library and run the security smoke test.
+# Every push and pull request: install from the lockfile, typecheck, build the web app, and run the end-to-end test.
 on:
   push:
   pull_request:
@@ -13,11 +12,6 @@ jobs:
     defaults:
       run:
         working-directory: Album
-    env:
-      ALBUM_API_KEY: ci-owner-key
-      ALBUM_VIEWER_KEY: ci-viewer-key
-      DATA_DIR: /tmp/album-ci
-      VLLM_ENABLED: 'false'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -30,16 +24,5 @@ jobs:
           cache-dependency-path: Album/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm --filter @album/app build
-      - name: Start primary and replica
-        working-directory: Album/src
-        run: |
-          API_PORT=3200 nohup npx tsx bootstrap/main.ts > /tmp/primary.log 2>&1 &
-          for i in $(seq 60); do curl -sf http://127.0.0.1:3200/api/health > /dev/null && break; sleep 1; done
-          API_PORT=3201 ALBUM_REPLICA=true nohup npx tsx bootstrap/main.ts > /tmp/replica.log 2>&1 &
-          for i in $(seq 60); do curl -sf http://127.0.0.1:3201/api/health > /dev/null && break; sleep 1; done
-      - name: Security smoke test
-        run: scripts/smoke.sh http://127.0.0.1:3200 "$ALBUM_API_KEY" "$ALBUM_VIEWER_KEY" http://127.0.0.1:3201
-      - name: Server logs
-        if: always()
-        run: tail -n 50 /tmp/primary.log /tmp/replica.log
+      - run: pnpm build
+      - run: pnpm test

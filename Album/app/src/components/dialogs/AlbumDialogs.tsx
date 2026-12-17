@@ -27,7 +27,7 @@ function NameForm({ initial, submitLabel, onSubmit, onClose }: { initial: string
     >
       <label className="field">
         <span>Album name</span>
-        <input autoFocus required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+        <input data-autofocus required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <FormError error={error} />
       <div className="dialog-actions">

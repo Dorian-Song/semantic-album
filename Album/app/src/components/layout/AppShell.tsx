@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import { NavLink, Outlet, useMatch } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation, useMatch } from 'react-router';
 import { getAlbum } from '../../api/albums';
 import { useTheme } from '../../hooks/theme';
 import { Icon, Logo, type IconName } from '../common/Icon';
@@ -50,16 +50,27 @@ function ThemeSwitch() {
 export function AppShell() {
   const [dialog, setDialog] = useState<ShellDialog>(null);
   const close = () => setDialog(null);
+
+  // After moving to another page, the keyboard and screen readers continue at its start, not on the old link.
+  // Stepping from photo to photo keeps the focus where it is.
+  const main = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  const before = useRef(pathname);
+  useEffect(() => {
+    const isPhoto = (p: string) => /^\/photos\/./.test(p);
+    if (before.current !== pathname && !(isPhoto(before.current) && isPhoto(pathname))) main.current?.focus({ preventScroll: true });
+    before.current = pathname;
+  }, [pathname]);
   return (
     <div className="shell">
       <a className="skip-link" href="#main">
         Skip to content
       </a>
       <aside className="sidebar">
-        <NavLink to="/" className="brand" aria-label="Album home">
+        <NavLink to="/" className="brand" aria-label="Semantic Album, home">
           <Logo />
           <span>
-            <span className="brand-name">Album</span>
+            <span className="brand-name">Semantic Album</span>
             <span className="brand-tag">Your photos, your place</span>
           </span>
         </NavLink>
@@ -107,7 +118,7 @@ export function AppShell() {
             </button>
           </div>
         </header>
-        <main id="main" className="content" tabIndex={-1}>
+        <main id="main" className="content" tabIndex={-1} ref={main}>
           <Outlet context={{ openShellDialog: setDialog }} />
         </main>
       </div>
